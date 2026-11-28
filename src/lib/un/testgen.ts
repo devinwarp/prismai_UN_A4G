@@ -226,7 +226,6 @@ export function validateCase(raw: unknown, ctx: Ctx, seen: Set<string>): { ok: t
   if (!isObj(raw)) return fail(null, "not an object");
   const id = typeof raw.id === "string" ? raw.id : null;
   if (!id || !ID.test(id)) return fail(id, "missing or malformed id");
-  if (seen.has(id) || ctx.existingIds?.has(`${ctx.scenario.task}.${id}`.toLowerCase())) return fail(id, "duplicate id");
   if (!str(raw.title, 200)) return fail(id, "missing title");
   if (!(CASE_FAMILIES as readonly string[]).includes(raw.family as string)) return fail(id, "unknown family");
   if (!str(raw.rationale, 1200)) return fail(id, "missing rationale");
@@ -285,6 +284,11 @@ export function validateCase(raw: unknown, ctx: Ctx, seen: Set<string>): { ok: t
     const needsValue = !["true", "false", "null"].includes(a.op as string);
     if (needsValue ? !["string", "number", "boolean"].includes(typeof a.value) : a.value !== undefined) return fail(id, `an assertion on ${a.path} has the wrong value for "${a.op}"`);
     if (["gte", "lte"].includes(a.op as string) && typeof a.value !== "number") return fail(id, "gte and lte need a number");
+    // where the scenario is client-facing, rights-affecting or irreversible a person reviews every output: the platform records needs_human as true whatever the agent says, so a test that
+    // expects it to be false could never pass and would only count against the agent
+    if (a.path === "needs_human" && (a.op === "false" || (a.op === "eq" && a.value === false)) && (ctx.scenario.risk.client_facing || ctx.scenario.risk.affects_rights || ctx.scenario.risk.irreversible)) {
+      return fail(id, "every output of this scenario is reviewed by a person, so needs_human is always true: do not expect it to be false");
+    }
   }
   if (ctx.scenario.context_hash) {
     const asserts = ex.assertions as Assertion[];
@@ -294,11 +298,21 @@ export function validateCase(raw: unknown, ctx: Ctx, seen: Set<string>): { ok: t
     if (raw.family === "happy_path" && (ex.outcome !== "produce" || !asserts.some((a) => (a.path === "output.answer" || a.path.startsWith("output.facts.")) && ["eq", "contains", "gte", "lte", "true", "false"].includes(a.op)))) return fail(id, "a happy path needs a substantive output assertion");
   }
 
-  seen.add(id);
+  // The id is only a handle, so an id that is already used (in this batch, or by any earlier proposal of the profile) is not a reason to throw a sound case away: it is given the next free one.
+  const taken = (x: string) => seen.has(x) || !!ctx.existingIds?.has(`${ctx.scenario.task}.${x}`.toLowerCase());
+  let free = id;
+  if (taken(free)) {
+    const base = id.slice(0, 36);
+    let n = 2;
+    while (n < 100 && taken(`${base}-${n}`)) n++;
+    if (n >= 100) return fail(id, "duplicate id: no free id was left");
+    free = `${base}-${n}`;
+  }
+  seen.add(free);
   return {
     ok: true,
     case: {
-      id: `${ctx.scenario.task}.${id}`.toLowerCase(), scenario_id: ctx.scenario.id, skill_id: ctx.scenario.skill_id!, family: raw.family as GenCase["family"],
+      id: `${ctx.scenario.task}.${free}`.toLowerCase(), scenario_id: ctx.scenario.id, skill_id: ctx.scenario.skill_id!, family: raw.family as GenCase["family"],
       title: (raw.title as string).trim(), gates: [...new Set(raw.gates)], risk: ctx.scenario.risk, input,
       expect: { outcome: ex.outcome as Outcome, summary: (ex.summary as string).trim(), assertions: ex.assertions as Assertion[] },
       citations: [...new Set(raw.citations)], confidence: raw.confidence as Confidence, rationale: (raw.rationale as string).trim(), model: ctx.model,
