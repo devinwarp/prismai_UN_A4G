@@ -3,7 +3,7 @@ import { noticeAsk, noticeDone } from "@/lib/un/inbox-service";
 import { bad, forbidden, notFound, requirePermission } from "@/lib/api-auth";
 import { resolveApprover } from "@/lib/un/approvers";
 import { approversForUseCase } from "@/lib/un/approvers-store";
-import { factsOf, loadGov } from "@/lib/un/gates-store";
+import { factsOf, loadGov, reviewerGatesOf } from "@/lib/un/gates-store";
 import { appendReview, applyGoals, judgeTests, planReview, replayReviews, testsToJudge, verifyReviews, type Override, type ReviewAction } from "@/lib/un/goal-judge";
 import { loadAttachedSop } from "@/lib/un/profiles-store";
 import { loadSop } from "@/lib/un/sop-kb";
@@ -120,7 +120,7 @@ export async function POST(request: Request, { params }: Ctx) {
   if (!pstate.approved || paramsHash(pstate.approved.params) !== pilot.report.params_hash || tset.approved?.hash !== pilot.report.test_set_hash) {
     return NextResponse.json({ ok: true, kind: "approved", hash: entry.hash, recomputed: false, note: "The approved parameters or test set changed since this pilot, so no new report was computed; run the pilot again." });
   }
-  const report = buildReport({ runs: applyGoals(pilot.run_records, review), params: pstate.approved.params, test_set_hash: pilot.report.test_set_hash, ext: uc.ext_id, facts: factsOf(uc), requested: "GO_SUPERVISED", gov: await loadGov(who.org_id!), reviewerGates: {} });
+  const report = buildReport({ runs: applyGoals(pilot.run_records, review), params: pstate.approved.params, test_set_hash: pilot.report.test_set_hash, ext: uc.ext_id, facts: factsOf(uc), requested: "GO_SUPERVISED", gov: await loadGov(who.org_id!), reviewerGates: await reviewerGatesOf(who.org_id!, uc) });
   const saved = await savePilot(who.org_id!, id, { at: new Date().toISOString(), actor: who.email ?? who.id, profile, reps: pilot.reps, runs: pilot.runs, plan: pilot.plan, report, run_records: applyGoals(pilot.run_records, review), basis: { pilot_id: pilotId, review_hash: review.approved!.hash } });
   if ("error" in saved) return NextResponse.json({ error: saved.error }, { status: 500 });
   // The FINAL report (goal judgments approved) is the one that can be met. When it is, what the pilot certified (the skill and the tuned guidance, kept in the plan)

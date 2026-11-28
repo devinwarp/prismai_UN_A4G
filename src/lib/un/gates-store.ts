@@ -1,5 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { effectiveGates, EMPTY_GOV, replayGov, type Effective, type GovEntry, type GovState } from "./gates";
+import { effectiveGates, EMPTY_GOV, evidenceFor, replayGov, type Effective, type GovEntry, type GovState } from "./gates";
+import type { GateState } from "./policy.ts";
+import { loadRun } from "./runs";
 import type { UnUseCase } from "./model";
 
 /** The org's gate log, oldest first. Empty if the table is absent (supabase/un-gates.sql not applied). */
@@ -31,4 +33,12 @@ export const factsOf = (u: Pick<UnUseCase, "client_facing" | "affects_rights" | 
 /** Effective gates of one use case right now (computed again each time a verdict runs). */
 export async function effectiveFor(orgId: string, uc: UnUseCase): Promise<Effective> {
   return effectiveGates({ ext: uc.ext_id, facts: factsOf(uc), gov: await loadGov(orgId) });
+}
+
+/** The evidence the people who own each gate have recorded for a use case (its signed verdict run), widened by the gates a metric measures: what a pilot report counts as reviewer evidence.
+ * It is the same evidence the approval step checks, so the report's verdict and the approval cannot disagree about whether a gate has evidence. */
+export async function reviewerGatesOf(orgId: string, uc: UnUseCase & { verdict_run_id?: string | null }): Promise<GateState> {
+  const eff = await effectiveFor(orgId, uc);
+  const run = uc.verdict_run_id ? await loadRun(orgId, uc.verdict_run_id) : null;
+  return evidenceFor(eff, uc.ext_id, run?.state.state?.gates ?? {});
 }

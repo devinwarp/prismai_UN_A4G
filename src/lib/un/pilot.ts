@@ -271,9 +271,10 @@ export function measuredGates(m: Measures, p: Params, j: Judgement): GateState {
 }
 
 /** The verdict from the measured evidence plus what reviewers gave for the gates that rest on a reviewer. For the
- * gates a pilot measures, the measurement wins, even over a reviewer's earlier "pass". */
+ * gates a pilot measures with data, the measurement wins, even over a reviewer's earlier "pass"; a gate it had no data for stays with the reviewer. */
 export function pilotVerdict(o: { ext: string; facts: HitlFacts; requested: Requested; ruleset?: RuleSet; gov?: GovState; reviewerGates: GateState; measured: GateState; hitlBreaches?: string[] }): { decision: Decision; gates: GateState } {
-  const gates: GateState = { ...o.reviewerGates, ...o.measured };
+  // a measurement that had no data ("unknown") measured nothing, so it does not hide what a person recorded for the gate
+  const gates: GateState = { ...o.reviewerGates, ...Object.fromEntries(Object.entries(o.measured).filter(([, status]) => status !== "unknown")) };
   const { decision } = decideEffective({ ext: o.ext, facts: o.facts, requested: o.requested, gates, hitlBreaches: o.hitlBreaches, ruleset: o.ruleset, gov: o.gov });
   return { decision, gates };
 }

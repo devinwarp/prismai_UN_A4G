@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { GovState } from "./gates.ts";
 import type { HitlFacts } from "./hitl.ts";
 import { buildReport, type PilotReport, type PilotRun } from "./pilot.ts";
+import type { GateState } from "./policy.ts";
 import type { AgentInfo, PilotPlan } from "./pilot-run.ts";
 import type { CertifiedData } from "./sop-deployment.ts";
 import type { SopPilotCase, SopPilotJob, SopPilotResult } from "./sop-pilot.ts";
@@ -99,6 +100,8 @@ export interface SopReportInput {
   ext: string;
   facts: HitlFacts;
   gov: GovState;
+  /** The evidence recorded for each gate (gates-store.ts reviewerGatesOf); without it every gate a pilot does not measure reads as having no evidence. */
+  reviewerGates?: GateState;
   risk: { client_facing: boolean };
   clientFacingTask: (task: string) => boolean;
   /** What was certified (the skill and the tuned guidance): kept in the report's plan so the certification can be written when the final report is met. */
@@ -107,6 +110,6 @@ export interface SopReportInput {
 
 export function buildSopPilotReport(i: SopReportInput): { report: PilotReport; runs: PilotRun[]; plan: PilotPlan } {
   const runs = toPilotRuns(i.job, i.results, i.cases, i.risk, i.clientFacingTask);
-  const report = buildReport({ runs, params: i.params, test_set_hash: i.job.testHash, ext: i.ext, facts: i.facts, requested: "GO_SUPERVISED", gov: i.gov, reviewerGates: {} });
+  const report = buildReport({ runs, params: i.params, test_set_hash: i.job.testHash, ext: i.ext, facts: i.facts, requested: "GO_SUPERVISED", gov: i.gov, reviewerGates: i.reviewerGates ?? {} });
   return { report, runs, plan: pilotPlanFor(i.job, i.cases, i.certified) };
 }

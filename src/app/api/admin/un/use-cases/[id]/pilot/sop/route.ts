@@ -5,7 +5,7 @@ import { bad, forbidden, notFound, requirePermission, type Authorised } from "@/
 import { CHAT_MODEL, chatCompletion, parseLlmJson } from "@/lib/llm";
 import { agentLlmEndpoint } from "@/lib/un/agent-llm";
 import { addSnapshots, costOf, emptySnapshot, metered } from "@/lib/un/cost";
-import { factsOf, loadGov } from "@/lib/un/gates-store";
+import { factsOf, loadGov, reviewerGatesOf } from "@/lib/un/gates-store";
 import { noticeInform } from "@/lib/un/inbox-service";
 import { loadJourneyDetails } from "@/lib/un/journey-store";
 import { isUuid } from "@/lib/un/model";
@@ -242,7 +242,7 @@ async function recordReport(scope: PilotScope, who: Authorised, job: SopPilotJob
   const uc = await loadUseCase(scope.orgId, scope.useCaseId);
   if (!uc) return { ...job, status: "error", message: "The use case could not be found to record the pilot report." };
   const built = buildSopPilotReport({
-    job, results: job.rounds[0].results, cases: suite.cases as SopPilotCase[], params: suite.params, ext: uc.ext_id, facts: factsOf(uc), gov: await loadGov(scope.orgId),
+    job, results: job.rounds[0].results, cases: suite.cases as SopPilotCase[], params: suite.params, ext: uc.ext_id, facts: factsOf(uc), gov: await loadGov(scope.orgId), reviewerGates: await reviewerGatesOf(scope.orgId, uc),
     risk: { client_facing: suite.context.risk.client_facing }, clientFacingTask: (task) => !!tasks.get(task)?.flags.client_facing,
     // what this report is about, kept in its plan: the certification (skill + tuned guidance) is written once the final report, with the goal review approved, is met
     certified: { profile: scope.profile, sop_id: suite.sopId, sop_version: (await loadAttachment(scope.orgId, scope.useCaseId))?.version ?? 1, skill_sha256: suite.skill.sha256, skill_version: await skillVersionOf(scope.orgId, scope.useCaseId, scope.profile, suite.skill.sha256), skill_markdown: suite.skill.markdown, guidance: (job.rounds[0].instructions ?? "").trim(), test_hash: suite.testHash, params_hash: suite.paramsHash },
