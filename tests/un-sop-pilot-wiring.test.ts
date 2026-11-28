@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { journeyStatus, type JourneyInput } from "../src/lib/un/journey.ts";
-import { EMPTY_GOV } from "../src/lib/un/gates.ts";
+import { effectiveGates, EMPTY_GOV } from "../src/lib/un/gates.ts";
 import { DEFAULT_PARAMS } from "../src/lib/un/verdict-params.ts";
 import { bestSopRound, condensePrompt, failureSummary, finishBatch, MAX_GUIDANCE_CHARS, roundScore, tuningPrompt, usableGuidance, type SopPilotCase, type SopPilotJob, type SopPilotResult, type SopPilotRound } from "../src/lib/un/sop-pilot.ts";
 import { checkBudget, DEFAULT_DAY_CALLS, DEFAULT_RUN_CALLS, limitsFromEnv, plannedRunCalls } from "../src/lib/un/sop-pilot-budget.ts";
 import { pilotOrder } from "../src/lib/un/sop-pilot-order.ts";
-import { judge, measure } from "../src/lib/un/pilot.ts";
+import { judge, measure, pilotVerdict } from "../src/lib/un/pilot.ts";
 import { buildSopPilotReport, toPilotRuns } from "../src/lib/un/sop-pilot-report.ts";
 
 // The SOP pilot wired into the lifecycle: spend limits, the stage-order check, the journey order, and the pilot report the certify pass records for the journey, the release gate and the goal judge.
@@ -127,6 +127,36 @@ const params = { ...DEFAULT_PARAMS, min_tests_per_task: 1, min_runs_per_test: 3,
 const reportOf = (results: SopPilotResult[]) => buildSopPilotReport({
   job: jobFor(results), results, cases, params, ext: "UC09", facts: { client_facing: false, affects_rights: false, irreversible: false }, gov: EMPTY_GOV,
   risk: { client_facing: false }, clientFacingTask: () => false,
+});
+
+test("the gate evidence people recorded is the reviewer evidence of the report: without it every unmeasured gate reads as having none, with it the verdict agrees with the evidence panel", () => {
+  const results = certifyResults();
+  const facts = { client_facing: false, affects_rights: true, irreversible: false };
+  const input = { job: jobFor(results), results, cases, params, ext: "UC09", facts, gov: EMPTY_GOV, risk: { client_facing: false }, clientFacingTask: () => false };
+  const without = buildSopPilotReport(input).report;
+  assert.ok(without.reasons.some((r) => /^No evidence yet:/.test(r)), "no reviewer evidence: the person gates are unknown");
+  const recorded = Object.fromEntries(effectiveGates({ ext: "UC09", facts, gov: EMPTY_GOV }).gates.map((g) => [g.id, "pass" as const]));
+  const withEvidence = buildSopPilotReport({ ...input, reviewerGates: recorded }).report;
+  assert.ok(!withEvidence.reasons.some((r) => /^No evidence yet:/.test(r)), "every gate has recorded evidence: " + JSON.stringify([withEvidence.reasons, withEvidence.measured_gates]));
+  assert.notEqual(withEvidence.verdict, "ESCALATE");
+});
+
+test("a measurement with data beats a reviewer's pass; a measurement with no data leaves the reviewer's evidence in force", () => {
+  const facts = { client_facing: false, affects_rights: true, irreversible: false };
+  const all = Object.fromEntries(effectiveGates({ ext: "UC09", facts, gov: EMPTY_GOV }).gates.map((g) => [g.id, "pass" as const]));
+  const measuredFail = pilotVerdict({ ext: "UC09", facts, requested: "GO_SUPERVISED", reviewerGates: all, measured: { audit_log: "fail" } });
+  assert.equal(measuredFail.decision.verdict, "NO_GO", "the measurement wins over the reviewer's pass");
+  const measuredNothing = pilotVerdict({ ext: "UC09", facts, requested: "GO_SUPERVISED", reviewerGates: all, measured: { ai_disclosure: "unknown" } });
+  assert.equal(measuredNothing.decision.verdict, "GO_SUPERVISED");
+  assert.equal(measuredNothing.gates.ai_disclosure, "pass");
+});
+
+test("every place that builds a pilot report passes the recorded gate evidence", () => {
+  const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  assert.match(read("src/app/api/admin/un/use-cases/[id]/pilot/sop/route.ts"), /reviewerGates: await reviewerGatesOf\(scope\.orgId, uc\)/, "the certify report");
+  assert.match(read("src/app/api/admin/un/use-cases/[id]/pilot/goals/route.ts"), /reviewerGates: await reviewerGatesOf\(who\.org_id!, uc\)/, "the final report after the goal review");
+  assert.match(read("src/app/api/admin/un/use-cases/[id]/pilot/route.ts"), /reviewerGates: await reviewerGatesOf\(who\.org_id!, uc\)/, "the staged pilot report");
+  assert.match(read("src/lib/un/gates-store.ts"), /export async function reviewerGatesOf[\s\S]*evidenceFor\(eff, uc\.ext_id/, "the same evidence the approval step checks");
 });
 
 test("the certify results become pilot runs: authority tests refuse, agent tests carry citations, controls and the structured answer for consistency", () => {

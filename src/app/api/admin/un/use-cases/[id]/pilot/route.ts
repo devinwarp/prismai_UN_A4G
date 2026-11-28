@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { bad, notFound, requirePermission } from "@/lib/api-auth";
-import { factsOf, loadGov } from "@/lib/un/gates-store";
+import { factsOf, loadGov, reviewerGatesOf } from "@/lib/un/gates-store";
 import { isUuid } from "@/lib/un/model";
 import { buildReport } from "@/lib/un/pilot";
 import { couldNotRun, executePilot, generatedCases, inferenceBlockSummary, planPilot, sealSummary, spreadSample, type AgentInfo } from "@/lib/un/pilot-run";
@@ -116,7 +116,7 @@ export async function POST(request: Request, { params }: Ctx) {
   plan.agent = { ...agent, cost: { usage: whole.usage, usd: pilotCost.usd, unpriced: pilotCost.unpriced, gross_calls: whole.usage.total.calls + whole.usage.total.tool_calls } };
   const report = buildReport({
     runs, params: params_, test_set_hash: tset.approved!.hash, ext: uc.ext_id, facts: factsOf(uc), requested: "GO_SUPERVISED",
-    gov: await loadGov(who.org_id!), reviewerGates: {},
+    gov: await loadGov(who.org_id!), reviewerGates: await reviewerGatesOf(who.org_id!, uc),
   });
   const saved = await savePilot(who.org_id!, id, { at: new Date().toISOString(), actor: who.email ?? who.id, profile, reps: wantReps, runs: runs.length, plan, report, run_records: runs, basis: null });
   if ("error" in saved) return NextResponse.json({ error: saved.error }, { status: 500 });
