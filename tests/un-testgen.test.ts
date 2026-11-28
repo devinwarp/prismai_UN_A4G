@@ -9,7 +9,7 @@ import { profilesOf } from "../src/lib/un/sop/data.ts";
 import { appendTest, plan, replayTestSet, verifyTest, type TestEntry } from "../src/lib/un/test-sets.ts";
 import {
   appendGen, appendGenLogTo, blueprintOf, buildGeneratorPrompt, buildRepairPrompt, checkExpectation, coverageGaps, cooldownLeft, describeStoreError, generate, refusalFor, loadGenLogFrom, minCases, parseGenerated, replayGen, riskClass,
-  TESTGEN_DEFAULT_MODEL, testgenModel, verifyGen, type Ctx, type GenScenario,
+  TESTGEN_DEFAULT_MODEL, testgenModel, validateCase, verifyGen, type Ctx, type GenScenario,
 } from "../src/lib/un/testgen.ts";
 
 process.env.OFFLINE_DB = ".data/test-testgen.json";
@@ -75,10 +75,29 @@ test("each rejection rule drops the case and says why", () => {
   assert.match(why(good("a-12", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "output.total", op: "eq" }] } })), /wrong value/);
   assert.match(why(good("a-13", { confidence: "certain" })), /confidence/);
   assert.match(why("not an object"), /not an object/);
-  assert.match(why(good("dup-1"), { existingIds: new Set(["t12.dup-1"]) }), /duplicate id/);
+  // an id that is already used is only a label clash: the sound case is kept under the next free id, never thrown away
+  const taken = validateCase(good("dup-1"), ctx(scenario(), { existingIds: new Set(["t12.dup-1", "t12.dup-1-2"]) }), new Set());
+  assert.ok(taken.ok);
+  if (taken.ok) assert.equal(taken.case.id, "t12.dup-1-3");
   const twice = parseGenerated(reply(good("same-id"), good("same-id")), ctx());
-  assert.equal(twice.cases.length, 1);
-  assert.match(twice.rejected[0].reason, /duplicate id/);
+  assert.equal(twice.cases.length, 2);
+  assert.deepEqual(twice.cases.map((c) => c.id), ["t12.same-id", "t12.same-id-2"]);
+  assert.equal(twice.rejected.length, 0);
+  const long = "a".repeat(40);
+  const two = parseGenerated(reply(good(long), good(long)), ctx());
+  assert.ok(two.cases.every((c) => /^[a-z0-9][a-z0-9-]{2,40}$/.test(c.id.slice(c.id.indexOf(".") + 1))), "a renamed id still fits the id format");
+  assert.equal(two.cases.length, 2);
+});
+
+test("a test may not expect needs_human to be false where a person reviews every output", () => {
+  const asserting = (op: string, value?: boolean) => good("nh-1", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "needs_human", op, ...(value === undefined ? {} : { value }) }, { path: "ok", op: "true" }] } });
+  const risky = scenario();
+  assert.ok(risky.risk.client_facing, "the scenario under test carries a risk");
+  assert.match(parseGenerated(reply(asserting("eq", false)), ctx(risky)).rejected[0]?.reason ?? "", /needs_human is always true/);
+  assert.match(parseGenerated(reply(asserting("false")), ctx(risky)).rejected[0]?.reason ?? "", /needs_human is always true/);
+  assert.equal(parseGenerated(reply(asserting("eq", true)), ctx(risky)).rejected.length, 0, "expecting it true is right");
+  const routine = { ...risky, risk: { client_facing: false, affects_rights: false, irreversible: false } };
+  assert.equal(parseGenerated(reply(asserting("eq", false)), ctx(routine)).rejected.length, 0, "a routine scenario has no mandatory review, so false is allowed");
 });
 
 test("malformed output is dropped and reported, never guessed", () => {
@@ -335,11 +354,12 @@ test("repair: gaps alone (no rejection) trigger the repair call, and its cases m
   assert.equal(g.repair?.rescued, 3);
 });
 
-test("repair: a repair id that duplicates an accepted case is rejected", async () => {
+test("repair: a repair id that duplicates an accepted case is kept under the next free id", async () => {
   const { chat } = seq(reply(good("same-id"), bad("other")), reply(good("same-id")));
   const g = await gen(chat);
-  assert.equal(g.cases.length, 1);
-  assert.match(g.rejected.find((r) => r.round === 2)!.reason, /duplicate id/);
+  assert.equal(g.cases.length, 2);
+  assert.deepEqual(g.cases.map((c) => c.id), ["t12.same-id", "t12.same-id-2"]);
+  assert.equal(g.rejected.find((r) => r.round === 2), undefined);
 });
 
 test("repair: a failed or unreadable repair call keeps the first-round result and says so", async () => {
