@@ -1,4 +1,4 @@
-import { compileSkill, isStructuredSop } from "./skill-compile.ts";
+import { compileSkill, routingLines, isStructuredSop } from "./skill-compile.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -59,6 +59,9 @@ const KIND: [RegExp, string][] = [
   [/^S3\.\d$/, "role"],
   [/^STEP-\d$/, "procedure"],
 ];
+/** A section is also recognised by what its heading says, before the numbered-section guess below: that guess is the licensing reference SOP's own numbering (its section 6 is Fees),
+ * and an SOP that numbers its sections differently would otherwise have its call categories filed under fees. */
+const HEADING_KIND: [RegExp, string][] = [[/\b(call categories|categories and routing|request categories|call routing|routing)\b/i, "routing"]];
 const SECTION_KIND: Record<string, string> = { S1: "purpose", S2: "scope", S5: "timings", S6: "fees", S7: "controls", S8: "escalation", S9: "records" };
 
 function keyOf(h2: string, h3: string | null): string {
@@ -118,7 +121,7 @@ export function chunkSop(md: string, meta: SopMeta): SopChunk[] {
   for (const b of blocks(text)) {
     const key = keyOf(b.h2, b.h3);
     const body = b.lines.join("\n").trim();
-    const kind = KIND.find(([re]) => re.test(key))?.[1] ?? SECTION_KIND[key] ?? (b.h3 ? "section" : "overview");
+    const kind = KIND.find(([re]) => re.test(key))?.[1] ?? HEADING_KIND.find(([re]) => re.test(`${b.h2} ${b.h3 ?? ""}`))?.[1] ?? SECTION_KIND[key] ?? (b.h3 ? "section" : "overview");
     const crumb = [`${meta.sopId} v${meta.version}`, b.h2, b.h3].filter(Boolean).join(" | ");
     for (const part of split(body)) {
       const n = (seen.get(key) ?? 0) + 1;
@@ -311,6 +314,7 @@ export function skillFromChunks(sopId: string, profile: string, chunks: SopChunk
     "## Role and authority",
     body(roleChunk),
     "",
+    ...routingLines(chunks),
     "## Your tasks",
     // when a person has approved the output contract of this profile, each task carries it (output-contract-log.ts); the SOP itself is not changed, and a skill with no approved contract is exactly what it was
     ...tasks.flatMap((t) => { const id = t.chunk_id.split("#")[1]; const text = body(t).replace(/^- \*\*Job profile:\*\*[^\n]*\n?/, ""); return [`### ${id}`, text, ...(contracts ? contractLines(contracts.get(id) ?? contractOf(id, text), contractOf(id, text).output) : []), ""]; }),

@@ -82,6 +82,18 @@ export function validateManifest(m: ToolManifest): string[] {
 // ---- reading the structured SOP's chunks ------------------------------------------------------------------
 
 const body = (c: SopChunk) => c.text.split("\n").slice(1).join("\n").trim();
+
+/** The SOP's routing material (its call categories: what is asked, who handles it, what happens), copied as written into a section of the skill. It is not a task, so it was in no section of
+ * the skill before: the agent only met it if its search happened to find it. Nothing is added to a skill whose SOP has no such section. */
+export function routingLines(chunks: SopChunk[]): string[] {
+  const routing = chunks.filter((c) => c.topics.includes("routing"));
+  if (!routing.length) return [];
+  return [
+    "## Routing and reference",
+    "Copied from the SOP. A row that names your job is yours to handle. For any other row, do not act on it: hand it on as the row says.",
+    ...routing.flatMap((c) => [body(c), ""]),
+  ];
+}
 const lastCrumb = (c: SopChunk) => (c.text.split("\n")[0].split(" | ").at(-1) ?? "").trim();
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -223,6 +235,7 @@ export function compileSkill(sopId: string, profile: string, chunks: SopChunk[],
     manifestJson,
     "-->",
     "",
+    ...routingLines(chunks),
     "## Your tasks",
     ...tasks.flatMap((t) => { const id = t.chunk_id.split("#")[1]; const text = body(t).replace(/^- \*\*Job profile:\*\*[^\n]*\n?/, ""); return [`### ${id}`, text, ...(contracts ? contractLines(contracts.get(id) ?? contractOf(id, text), contractOf(id, text).output) : []), ""]; }),
     "## Controls that apply to every action",
