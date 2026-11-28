@@ -117,6 +117,19 @@ function Loop({ job, running }: { job: SopPilotJob; running: boolean }) {
                 </p>
                 {round.tuning.reason && <p className="mt-1 text-sm"><span className="font-medium">Why this guidance:</span> {round.tuning.reason}</p>}
                 <details className="mt-1 text-sm"><summary className="cursor-pointer underline">The guidance it wrote</summary><p className="mt-1 whitespace-pre-wrap break-words">{round.instructions}</p></details>
+                {round.proposal && (
+                  <p className="mt-1 text-sm">It rewrote only: {Object.keys(round.proposal).join(", ")}. Every other task kept its guidance exactly as it was.{round.ignored?.length ? ` Not used: ${round.ignored.map((x) => `${x.task} (${x.why})`).join("; ")}.` : ""}</p>
+                )}
+                {round.changes && (
+                  <ul className="mt-1 text-sm" aria-label="What was kept after the rerun">
+                    {round.changes.map((c) => (
+                      <li key={c.task}>
+                        <span className="font-medium">{c.task}: {c.verdict === "kept" ? "kept" : "reverted to the earlier guidance"}</span>
+                        {" · "}fixed {c.fixed.length}, broke {c.broke.length}{c.heldOutBroke.length ? `, broke ${c.heldOutBroke.length} held-out` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <p className="mt-2 text-sm text-ink-soft" aria-hidden="true">↓ rerun the same {job.caseCount} tests with this guidance</p>
               </div>
             )}

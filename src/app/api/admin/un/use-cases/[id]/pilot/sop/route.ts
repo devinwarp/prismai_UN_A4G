@@ -15,7 +15,7 @@ import { loadUseCase } from "@/lib/un/sijil-store";
 import { loadSop } from "@/lib/un/sop-kb";
 import { checkSopKbFor } from "@/lib/un/sop-kb-app";
 import {
-  approvedSopCases, bestSopRound, condensePrompt, failureSummary, finishBatch, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_BATCH_SIZE, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
+  approvedSopCases, bestSopRound, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_BATCH_SIZE, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
   type SopPilotCase, type SopPilotJob,
 } from "@/lib/un/sop-pilot";
 import { checkBudget, limitsFromEnv, plannedRunCalls } from "@/lib/un/sop-pilot-budget";
@@ -29,8 +29,10 @@ import { inForce, replayTestSet, verifyTest } from "@/lib/un/test-sets";
 import { coverage } from "@/lib/un/test-derive";
 import { loadParamLog } from "@/lib/un/verdict-param-store";
 import { replayParams, verifyParams } from "@/lib/un/verdict-params";
+import { assembleBlocks } from "@/lib/un/sop-tuner";
 import { skillVersionOf } from "@/lib/un/skill-version-store";
 import { EmbedderLoadingError, ensureEmbedder, warmEmbedder } from "@/lib/un/vector";
+import { failingTuning, failureDetail, finishTuneRound, instructionsFor, mergeProposal, retainedGuidance, splitTests, tuneBlocksPrompt } from "@/lib/un/sop-tuner";
 
 export const maxDuration = 90;
 /** How long one step waits for the embedding model before it answers "busy" (a cold start loads or downloads it). Well inside maxDuration, so the rest of the step still fits. */
@@ -158,24 +160,49 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
     let usage: Awaited<ReturnType<typeof metered>>["usage"];
     if (tunerStep) {
       const reference = [...new Map([...tasks.values()].flatMap((task) => suite.context.chunks.filter((c) => c.chunk_id.endsWith(`#${task.id}`)).map((c) => ({ chunk_id: c.chunk_id, text: c.text.slice(0, 2400) }))).map((passage) => [passage.chunk_id, passage])).values()].slice(0, 24);
-      const prompt = tuningPrompt(round, bestSopRound(job) ?? round, tasks, suite.cases, suite.skill.markdown, reference);
-      const ask = (p: typeof prompt, k: (u: NonNullable<typeof spend>) => void) => metered(async () => parseLlmJson(await chatCompletion({ system: p.system, messages: [{ role: "user", content: p.user }], timeoutMs: 55_000, json: true, model: tunerModel, maxTokens: 2400 })), k);
-      const m = await ask(prompt, keep);
-      usage = spend = m.usage;
-      let proposed = m.result as { instructions?: unknown; reason?: unknown } | null;
-      // guidance that came back over the cap is given back to the tuner to condense, once; nothing is cut for it. Both calls are kept in what the step spent.
-      if (typeof proposed?.instructions === "string" && proposed.instructions.trim() && proposed.instructions.length > MAX_GUIDANCE_CHARS) {
-        const again = await ask(condensePrompt(proposed.instructions), (u) => keep(addSnapshots(m.usage, u)));
-        usage = spend = addSnapshots(usage, again.usage);
-        proposed = again.result as typeof proposed;
-      }
-      const instructions = proposed?.instructions;
-      if (!usableGuidance(instructions)) {
-        // the tuner could not write usable guidance: the run ends here with the best round so far kept, it does not fail
-        next = { ...job, status: "round_limit", message: `The tuning agent could not write guidance within ${MAX_GUIDANCE_CHARS.toLocaleString("en-GB")} characters, so tuning stopped with the best round so far. Certify it, or start another tuning run.` };
+      const ask = (p: { system: string; user: string }, k: (u: NonNullable<typeof spend>) => void) => metered(async () => parseLlmJson(await chatCompletion({ system: p.system, messages: [{ role: "user", content: p.user }], timeoutMs: 55_000, json: true, model: tunerModel, maxTokens: 2400 })), k);
+      if (job.split && job.retained) {
+        // The tuner as a process (sop-tuner.ts): it reads the failing TUNING tests in full (held-out tests are never shown), may rewrite only the blocks of tasks that fail, and what it writes is
+        // kept after the round only where it fixed a failing test and broke nothing that was right.
+        const failing = failingTuning(job.retained.results, suite.cases, job.split);
+        const failures = [...new Set(failing.map((f) => f.test.input.task))].map((task) => ({ task, title: tasks.get(task)?.title ?? task, tests: failing.filter((f) => f.test.input.task === task).map((f) => failureDetail(f, formatRule(f.result))) }));
+        const failingIds = failures.map((f) => f.task);
+        let m = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, reference }), keep);
+        usage = spend = m.usage;
+        let merged = mergeProposal(job.retained.blocks, m.result, failingIds);
+        // an answer that could not be used (a block over its limit, nothing changed) is given back once with the reason; both calls are kept in what the step spent
+        if (!merged.ok) {
+          const again = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, reference, problem: merged.why }), (u) => keep(addSnapshots(m.usage, u)));
+          usage = spend = addSnapshots(usage, again.usage);
+          m = again;
+          merged = mergeProposal(job.retained.blocks, m.result, failingIds);
+        }
+        if (!merged.ok) {
+          next = { ...job, status: "round_limit", message: `${merged.why} Tuning stopped with the guidance kept so far. Certify it, or start another tuning run.` };
+        } else {
+          const reason = typeof (m.result as { reason?: unknown } | null)?.reason === "string" ? String((m.result as { reason: string }).reason).trim().slice(0, 600) : null;
+          const saw = failures.map((f) => ({ task: f.title, checks: [...new Set(f.tests.flatMap((t) => t.got.failed_checks))], ...(f.tests.some((t) => t.format_problem) ? { problems: [...new Set(f.tests.map((t) => t.format_problem).filter((x): x is string => !!x))] } : {}) }));
+          next = { ...job, rounds: [...job.rounds, { instructions: assembleBlocks(merged.candidate), results: [], proposal: Object.fromEntries(merged.changed.map((t) => [t, merged.candidate.tasks[t]])), ignored: merged.ignored, tuning: { saw, reason, at: new Date().toISOString() } }] };
+        }
       } else {
-        const reason = typeof proposed?.reason === "string" && proposed.reason.trim() ? proposed.reason.trim().slice(0, 600) : null;
-        next = { ...job, rounds: [...job.rounds, { instructions: instructions.trim(), results: [], tuning: { saw: failureSummary(round, suite.cases, tasks), reason, at: new Date().toISOString() } }] };
+        const prompt = tuningPrompt(round, bestSopRound(job) ?? round, tasks, suite.cases, suite.skill.markdown, reference);
+        const m = await ask(prompt, keep);
+        usage = spend = m.usage;
+        let proposed = m.result as { instructions?: unknown; reason?: unknown } | null;
+        // guidance that came back over the cap is given back to the tuner to condense, once; nothing is cut for it. Both calls are kept in what the step spent.
+        if (typeof proposed?.instructions === "string" && proposed.instructions.trim() && proposed.instructions.length > MAX_GUIDANCE_CHARS) {
+          const again = await ask(condensePrompt(proposed.instructions), (u) => keep(addSnapshots(m.usage, u)));
+          usage = spend = addSnapshots(usage, again.usage);
+          proposed = again.result as typeof proposed;
+        }
+        const instructions = proposed?.instructions;
+        if (!usableGuidance(instructions)) {
+          // the tuner could not write usable guidance: the run ends here with the best round so far kept, it does not fail
+          next = { ...job, status: "round_limit", message: `The tuning agent could not write guidance within ${MAX_GUIDANCE_CHARS.toLocaleString("en-GB")} characters, so tuning stopped with the best round so far. Certify it, or start another tuning run.` };
+        } else {
+          const reason = typeof proposed?.reason === "string" && proposed.reason.trim() ? proposed.reason.trim().slice(0, 600) : null;
+          next = { ...job, rounds: [...job.rounds, { instructions: instructions.trim(), results: [], tuning: { saw: failureSummary(round, suite.cases, tasks), reason, at: new Date().toISOString() } }] };
+        }
       }
     } else {
       // every case settles before a failure is raised, so a call still in flight is metered too
@@ -185,11 +212,12 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
         // an authority test is blocked before inference (runSopCase) and needs no passages; every other case retrieves by vectors, which is required
         const blocked = !allowedTasks.has(test.input.requested_task) || test.input.requested_task !== test.input.task;
         const passages = blocked ? [] : await taskPassagesRequired(suite.sopId, task, test.input.request);
-        return runSopCase(test, { profile: scope.profile, task: task.title, passages, skill: suite.skill.markdown, instructions: round.instructions, allowedTasks, humanRelease: humanRelease(task), contract: contractFor(task.id) },
+        return runSopCase(test, { profile: scope.profile, task: task.title, passages, skill: suite.skill.markdown, instructions: instructionsFor(round.instructions, task.id), allowedTasks, humanRelease: humanRelease(task), contract: contractFor(task.id) },
           ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: CASE_TIMEOUT_MS, maxTokens: 4096, seed: 11, ...(endpoint ?? {}) }), rep);
       })), keep);
       usage = spend = m.usage;
-      next = finishBatch({ ...job, rounds: [...job.rounds.slice(0, -1), { ...round, results: [...round.results, ...m.result] }] });
+      const grown = { ...job, rounds: [...job.rounds.slice(0, -1), { ...round, results: [...round.results, ...m.result] }] };
+      next = job.mode === "tune" && job.split ? finishTuneRound(grown, suite.cases) : finishBatch(grown);
     }
     next = charged(next, usage, usage.total.calls || planned);
     // the certify pass ends by recording a pilot report: what the journey's pilot stage, the release gate and the goal judge read
@@ -316,9 +344,11 @@ export async function POST(request: Request, { params }: Ctx) {
     const previous = row?.job;
     const reusable = previous && previous.contextHash === suite.context.hash && previous.testHash === suite.testHash && previous.paramsHash === suite.paramsHash && previous.model === model && previous.screening === screening;
     // tune starts from the best guidance found so far; certify runs the best guidance found so far (none: the skill alone)
-    const best = reusable && previous.mode !== "certify" ? bestSopRound(previous) : undefined;
+    // the guidance to start from: what the last tune run retained; after a certify, the guidance that certify ran with (it used to be lost); else what the first tuner's best round used
+    const carried = reusable ? (previous.mode === "certify" ? (previous.rounds[0]?.instructions ?? "") : retainedGuidance(previous, bestSopRound(previous)?.instructions)) : "";
     const job: SopPilotJob = {
-      id: randomUUID(), status: "running", mode, limit, rounds: [{ instructions: best?.instructions ?? "", results: [] }],
+      id: randomUUID(), status: "running", mode, limit, rounds: [{ instructions: carried, results: [] }],
+      ...(mode === "tune" ? { split: splitTests(suite.cases, suite.context.hash) } : {}),
       caseCount: suite.cases.length * (reps ?? 1), contextHash: suite.context.hash, skillHash: suite.skill.sha256, skillVersion: await skillVersionOf(scope.orgId, scope.useCaseId, scope.profile, suite.skill.sha256), testHash: suite.testHash, paramsHash: suite.paramsHash,
       model, tunerModel, screening, target: SOP_PILOT_TARGET, startedAt: new Date().toISOString(), actor: who.email ?? who.id, message: null,
       cases: suite.cases.map((test) => ({ id: test.id, title: test.title, task: test.input.task, family: test.family })), ...(reps ? { reps } : {}),

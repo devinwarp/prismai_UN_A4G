@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Chunk } from "./kb.ts";
-import { contractLines, contractOf, type OutputContract } from "./output-contract.ts";
+import { contractLines, contractOf, envelopeLines, type OutputContract } from "./output-contract.ts";
 import { ownedBy } from "./sop/owners.ts";
 import { embedderLoading, embedQuery, EmbedderLoadingError, hybridSearch, parseVectors, type HybridResult, type VectorFile } from "./vector.ts";
 
@@ -313,7 +313,8 @@ export function skillFromChunks(sopId: string, profile: string, chunks: SopChunk
     "",
     "## Your tasks",
     // when a person has approved the output contract of this profile, each task carries it (output-contract-log.ts); the SOP itself is not changed, and a skill with no approved contract is exactly what it was
-    ...tasks.flatMap((t) => { const id = t.chunk_id.split("#")[1]; const text = body(t).replace(/^- \*\*Job profile:\*\*[^\n]*\n?/, ""); return [`### ${id}`, text, ...(contracts ? contractLines(contracts.get(id) ?? contractOf(id, text)) : []), ""]; }),
+    ...tasks.flatMap((t) => { const id = t.chunk_id.split("#")[1]; const text = body(t).replace(/^- \*\*Job profile:\*\*[^\n]*\n?/, ""); return [`### ${id}`, text, ...(contracts ? contractLines(contracts.get(id) ?? contractOf(id, text), contractOf(id, text).output) : []), ""]; }),
+    ...(contracts ? envelopeLines() : []),
     "## Controls that apply to every action",
     ...pick("controls").map(body),
     "",

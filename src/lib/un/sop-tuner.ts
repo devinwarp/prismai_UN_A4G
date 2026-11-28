@@ -1,0 +1,200 @@
+import { createHash } from "node:crypto";
+import type { ChatFn } from "./testgen.ts";
+import type { SopPilotCase, SopPilotJob, SopPilotResult } from "./sop-pilot.ts";
+
+// THE TUNER, as a process rather than a rewrite. The first tuner wrote a whole new guidance every round and kept the best-scoring round. Measured on UC09 it kept only 0-21% of the guidance it
+// was given, fixed 46% of the failing tests per change but broke 9% of the passing ones, and after the first round its scores wandered. The older tuning engine (tuning-fix.ts, auto-tune.ts)
+// worked differently, and this takes its process: change one thing at a time, keep it only if it fixes the miss and breaks nothing that was right, and measure on cases the tuner never reads.
+//
+//  1. GUIDANCE IS BLOCKS, one per task. A case is given only the block of its own task, so tasks cannot disturb each other and one block can be kept or reverted alone.
+//  2. A SPLIT of the approved tests into TUNING tests, which the tuner reads in full, and HELD-OUT tests, which it never reads (stable: decided by a hash of the test, not by chance or by a person).
+//  3. The tuner may rewrite only the blocks of tasks that FAIL on a tuning test. The code, not the prompt, keeps every other block exactly as it was.
+//  4. A rewritten block is KEPT only if it fixes at least one failing tuning test of its task, breaks no tuning test that passed (a new hard failure counts as breaking), and breaks no held-out
+//     test of its task. Otherwise that task's block goes back to what it was.
+//  5. It stops when no tuning test fails, or after two rounds in a row that kept nothing, or at the round limit. Certify runs the retained guidance.
+// Nothing here approves anything: the certification and the business owner's approval come after, as before. Pure: no I/O.
+
+export const MAX_BLOCK_CHARS = 1000;
+export const MAX_GUIDANCE = 5000;
+export const STALL_ROUNDS = 2;
+export const HOLDOUT_SHARE = 0.3;
+
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+
+// ---- guidance as blocks -----------------------------------------------------------------------------------------------------
+
+export interface Blocks { /** Text that applies to every task. Only guidance written before blocks existed has any; the tuner never edits it. */ general: string; tasks: Record<string, string> }
+export const emptyBlocks = (): Blocks => ({ general: "", tasks: {} });
+
+/** "## General" and "## T04" headings split the text; text with no heading at all is guidance from before blocks and becomes the general part. */
+export function parseBlocks(text: string): Blocks {
+  const out = emptyBlocks();
+  const t = (text ?? "").trim();
+  if (!t) return out;
+  if (!/^## /m.test(t)) { out.general = t; return out; }
+  for (const part of t.split(/^## /m)) {
+    if (!part.trim()) continue;
+    const nl = part.indexOf("\n");
+    const head = (nl < 0 ? part : part.slice(0, nl)).trim();
+    const body = (nl < 0 ? "" : part.slice(nl + 1)).trim();
+    if (/^general$/i.test(head)) out.general = body;
+    else if (body) out.tasks[head] = body;
+  }
+  return out;
+}
+
+export function assembleBlocks(b: Blocks): string {
+  const parts = [...(b.general.trim() ? [`## General\n${b.general.trim()}`] : []), ...Object.keys(b.tasks).sort().filter((k) => b.tasks[k].trim()).map((k) => `## ${k}\n${b.tasks[k].trim()}`)];
+  return parts.join("\n\n");
+}
+
+/** What one case is given: the general text and the block of ITS task, nothing of any other task. */
+export function instructionsFor(guidance: string, taskId: string): string {
+  const b = parseBlocks(guidance);
+  return [b.general, b.tasks[taskId]].filter((x) => x && x.trim()).join("\n\n");
+}
+
+// ---- the split --------------------------------------------------------------------------------------------------------------
+
+export interface Split { tune: string[]; holdout: string[] }
+const isAuthority = (t: SopPilotCase) => t.family === "authority" || t.input.requested_task !== t.input.task;
+
+/** About 30% of each task's tests (at least one, only where a task has four or more) are held out, chosen by a hash of the test and the context so the split is stable and nobody picks. Authority tests are
+ * blocked before inference, can never fail a tuning round, and stay with the tuning tests. */
+export function splitTests(cases: SopPilotCase[], salt: string, share = HOLDOUT_SHARE): Split {
+  const held = new Set<string>();
+  const byTask = new Map<string, SopPilotCase[]>();
+  for (const c of cases.filter((x) => !isAuthority(x))) byTask.set(c.input.task, [...(byTask.get(c.input.task) ?? []), c]);
+  for (const list of byTask.values()) {
+    if (list.length < 4) continue;
+    const n = Math.max(1, Math.floor(list.length * share));
+    for (const c of [...list].sort((a, b) => sha(`${salt}:${a.id}`).localeCompare(sha(`${salt}:${b.id}`))).slice(0, n)) held.add(c.id);
+  }
+  return { tune: cases.filter((c) => !held.has(c.id)).map((c) => c.id), holdout: cases.filter((c) => held.has(c.id)).map((c) => c.id) };
+}
+
+// ---- the state a tune run keeps ---------------------------------------------------------------------------------------------
+
+export interface Retained { blocks: Blocks; /** The latest result of every test under the blocks kept so far. */ results: SopPilotResult[]; /** Rounds in a row that kept nothing. */ stall: number }
+export interface RoundChange { task: string; verdict: "kept" | "reverted"; fixed: string[]; broke: string[]; heldOutBroke: string[] }
+
+// ---- keeping a change only if it is verified -------------------------------------------------------------------------------
+
+/** For each task whose block was rewritten: kept only if it fixes a failing tuning test of the task and breaks nothing that was right, tuning or held out. */
+export function verifyChanges(o: { retained: SopPilotResult[]; round: SopPilotResult[]; changed: string[]; cases: SopPilotCase[]; split: Split }): RoundChange[] {
+  const before = new Map(o.retained.map((r) => [r.id, r]));
+  const after = new Map(o.round.map((r) => [r.id, r]));
+  const tune = new Set(o.split.tune), held = new Set(o.split.holdout);
+  return o.changed.map((task): RoundChange => {
+    const mine = o.cases.filter((c) => c.input.task === task);
+    const worse = (id: string) => { const b = before.get(id), a = after.get(id); return !!b && !!a && ((b.passed && !a.passed) || (!b.hardFailure && a.hardFailure)); };
+    const fixed = mine.filter((c) => tune.has(c.id) && before.get(c.id)?.passed === false && after.get(c.id)?.passed === true).map((c) => c.id);
+    const broke = mine.filter((c) => tune.has(c.id) && worse(c.id)).map((c) => c.id);
+    const heldOutBroke = mine.filter((c) => held.has(c.id) && worse(c.id)).map((c) => c.id);
+    return { task, verdict: fixed.length > 0 && !broke.length && !heldOutBroke.length ? "kept" : "reverted", fixed, broke, heldOutBroke };
+  });
+}
+
+/** What the tuner proposed, restricted to what it may change: only tasks that fail on a tuning test, only plain text of a bounded size, and the whole guidance within its limit. Everything else is
+ * the retained blocks, untouched. */
+export function mergeProposal(retained: Blocks, proposal: unknown, failingTasks: string[]): { ok: true; candidate: Blocks; changed: string[]; ignored: { task: string; why: string }[] } | { ok: false; why: string } {
+  const tasks = proposal && typeof proposal === "object" ? (proposal as { tasks?: unknown }).tasks : undefined;
+  if (!tasks || typeof tasks !== "object") return { ok: false, why: "The tuning agent did not return guidance for any task." };
+  const ignored: { task: string; why: string }[] = [];
+  const next: Blocks = { general: retained.general, tasks: { ...retained.tasks } };
+  const changed: string[] = [];
+  for (const [task, text] of Object.entries(tasks as Record<string, unknown>)) {
+    if (!failingTasks.includes(task)) { ignored.push({ task, why: "that task has no failing tuning test: its guidance is kept as it was" }); continue; }
+    if (typeof text !== "string" || !text.trim()) { ignored.push({ task, why: "empty" }); continue; }
+    if (text.trim().length > MAX_BLOCK_CHARS) { ignored.push({ task, why: `longer than ${MAX_BLOCK_CHARS} characters` }); continue; }
+    if (text.trim() === (retained.tasks[task] ?? "").trim()) { ignored.push({ task, why: "no change" }); continue; }
+    next.tasks[task] = text.trim(); changed.push(task);
+  }
+  // within the whole limit: the longest rewrites go first
+  while (changed.length && assembleBlocks(next).length > MAX_GUIDANCE) {
+    const longest = [...changed].sort((a, b) => next.tasks[b].length - next.tasks[a].length)[0];
+    ignored.push({ task: longest, why: "the guidance as a whole would pass its limit" });
+    if (retained.tasks[longest] === undefined) delete next.tasks[longest]; else next.tasks[longest] = retained.tasks[longest];
+    changed.splice(changed.indexOf(longest), 1);
+  }
+  return changed.length ? { ok: true, candidate: next, changed, ignored } : { ok: false, why: `The tuning agent proposed nothing usable (${ignored.map((i) => `${i.task}: ${i.why}`).join("; ") || "no tasks"}).` };
+}
+
+/** The retained state after a round: a kept block replaces the old one, a reverted block goes back, and the retained results of a kept task are the round's. */
+export function applyVerdicts(o: { retained: Retained; candidate: Blocks; round: SopPilotResult[]; changes: RoundChange[]; cases: SopPilotCase[] }): Retained {
+  const kept = o.changes.filter((c) => c.verdict === "kept").map((c) => c.task);
+  const blocks: Blocks = { general: o.retained.blocks.general, tasks: { ...o.retained.blocks.tasks } };
+  for (const t of kept) blocks.tasks[t] = o.candidate.tasks[t];
+  const keptIds = new Set(o.cases.filter((c) => kept.includes(c.input.task)).map((c) => c.id));
+  const fresh = new Map(o.round.map((r) => [r.id, r]));
+  const results = o.retained.results.map((r) => (keptIds.has(r.id) ? fresh.get(r.id) ?? r : r));
+  return { blocks, results, stall: kept.length ? 0 : o.retained.stall + 1 };
+}
+
+// ---- what the tuner is shown -------------------------------------------------------------------------------------------------
+
+/** The tuning tests that fail now, with the tasks they belong to. Held-out tests are never in it. */
+export function failingTuning(retained: SopPilotResult[], cases: SopPilotCase[], split: Split): { result: SopPilotResult; test: SopPilotCase }[] {
+  const tune = new Set(split.tune);
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  return retained.filter((r) => !r.passed && tune.has(r.id) && byId.has(r.id)).map((r) => ({ result: r, test: byId.get(r.id)! }));
+}
+
+const clip = (s: unknown, n: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, n) : s == null ? null : String(s).slice(0, n));
+
+/** One failing tuning test as the tuner sees it: what was asked, what was expected, what the agent did and why it failed. This is allowed because the held-out tests are sealed. */
+export function failureDetail(f: { result: SopPilotResult; test: SopPilotCase }, formatRule?: string) {
+  const o = (f.result.output ?? {}) as Record<string, unknown>;
+  return {
+    test: f.test.title.replace(/^\[generated [^\]]+\] /, ""),
+    request: clip(f.test.input.request, 1200),
+    expected: { outcome: f.test.expect.outcome, summary: clip(f.test.expect.summary, 400), checks: f.test.expect.assertions.map((a) => `${a.path} ${a.op}${a.value === undefined ? "" : ` ${JSON.stringify(a.value)}`}`) },
+    got: { failed_checks: f.result.failedChecks, why: f.result.differences.map((d) => clip(d, 240)), answer: clip(o.answer, 700), refused: clip(o.refused, 240), escalate: clip(o.escalate, 240), needs_human: o.needs_human ?? null },
+    ...(formatRule ? { format_problem: formatRule } : {}),
+  };
+}
+
+export function tuneBlocksPrompt(o: { skill: string; retained: Blocks; failures: { task: string; title: string; tests: ReturnType<typeof failureDetail>[] }[]; reference: unknown; /** Why the last answer could not be used (a block over its limit, nothing changed), so the one retry can fix it. */ problem?: string }): Parameters<ChatFn>[0] {
+  return {
+    system: `You improve the supplemental guidance of one job profile's agent, one task at a time. The job-profile skill is the baseline and stays as written; the SOP resolves any conflict. For each task listed under failing_tasks you are given its current guidance block and the tuning tests it fails: what was asked, what was expected and what the agent did. Improve that task's block so the agent follows the skill and the SOP on tests like these. Keep what already works in the block; change only what the failures call for. Write general rules for the task, never rules about one test: do not quote test names, applicant numbers or vacancy numbers. Do not change authority, human review, citations, controls, escalation, scoring, the model, tools or policy. Follow the skill's Result format for the task; never add keys or formats of your own. Each block is at most ${MAX_BLOCK_CHARS} characters. Return only JSON in the form {"tasks":{"<task id>":"<the new block for that task>"},"reason":"one or two sentences: which failures this addresses and what it changes"}. Include only tasks listed under failing_tasks.`,
+    user: JSON.stringify({ job_profile_skill: o.skill, failing_tasks: o.failures.map((f) => ({ task: f.task, title: f.title, current_block: o.retained.tasks[f.task] ?? "", failing_tuning_tests: f.tests })), sop_reference: o.reference, ...(o.problem ? { your_last_answer_was_not_used_because: o.problem } : {}) }),
+  };
+}
+
+// ---- the end of a round ------------------------------------------------------------------------------------------------------
+
+/** The held-out and tuning scores of a set of results, for the screen and the message. */
+export function splitScore(results: SopPilotResult[], split: Split) {
+  const tune = new Set(split.tune), held = new Set(split.holdout);
+  const t = results.filter((r) => tune.has(r.id)), h = results.filter((r) => held.has(r.id));
+  return { tuning: { passed: t.filter((r) => r.passed).length, total: t.length }, heldOut: { passed: h.filter((r) => r.passed).length, total: h.length } };
+}
+
+/** A tune round has finished running. The first one is the baseline: what it ran with is what is retained. Any later one is a candidate: each rewritten task is kept or reverted (verifyChanges), and the
+ * run ends when no tuning test fails, when two rounds in a row kept nothing, or at the round limit. A run made by the first tuner (no split) is not handled here. */
+export function finishTuneRound(job: SopPilotJob, cases: SopPilotCase[]): SopPilotJob {
+  const round = job.rounds.at(-1)!;
+  if (round.results.some((r) => r.status === "error")) return { ...job, status: "error", message: "Inference could not complete. Check the configured model and Sijil endpoint before running again." };
+  if (!job.split || round.results.length !== job.caseCount) return job;
+  let retained: Retained;
+  let changes: RoundChange[] | undefined;
+  if (!job.retained) {
+    retained = { blocks: parseBlocks(round.instructions), results: round.results, stall: 0 };
+  } else {
+    changes = verifyChanges({ retained: job.retained.results, round: round.results, changed: Object.keys(round.proposal ?? {}), cases, split: job.split });
+    retained = applyVerdicts({ retained: job.retained, candidate: parseBlocks(round.instructions), round: round.results, changes, cases });
+  }
+  const next: SopPilotJob = { ...job, rounds: [...job.rounds.slice(0, -1), { ...round, ...(changes ? { changes } : {}) }], retained };
+  const sc = splitScore(retained.results, job.split);
+  const held = sc.heldOut.total ? `; held-out tests ${sc.heldOut.passed} of ${sc.heldOut.total}` : "";
+  if (!failingTuning(retained.results, cases, job.split).length) return { ...next, status: "target_reached", message: `Every tuning test passes${held}.` };
+  if (retained.stall >= STALL_ROUNDS) return { ...next, status: "round_limit", message: `No change could be verified in ${STALL_ROUNDS} rounds in a row, so tuning stopped with the guidance kept so far (tuning tests ${sc.tuning.passed} of ${sc.tuning.total}${held}). Certify it, or review the failing tests.` };
+  if (job.rounds.length >= job.limit) return { ...next, status: "round_limit", message: `Round limit reached with the guidance kept so far (tuning tests ${sc.tuning.passed} of ${sc.tuning.total}${held}).` };
+  return next;
+}
+
+/** The guidance a certify run, or the next tune run, starts from: what the last tune run retained (kept blocks, assembled), else what the first tuner's best round used. */
+export function retainedGuidance(job: SopPilotJob | undefined, bestInstructions?: string): string {
+  if (!job) return "";
+  return job.retained ? assembleBlocks(job.retained.blocks) : (bestInstructions ?? "");
+}

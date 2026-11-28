@@ -102,6 +102,9 @@ test("the envelope check names the first rule broken instead of one generic mess
   assert.match(envelopeProblem({ ...okReply, output: { answer: "" } }) ?? "", /`output\.answer` must be non-empty text/);
   assert.match(envelopeProblem({ ...okReply, ok: false, output: {} }) ?? "", /`refused` or `escalate` must say why/);
   assert.match(envelopeProblem({ ...okReply, ok: false, escalate: true, output: {} }) ?? "", /`ok` is false/, "an escalation that is not text names no reason");
+  assert.match(envelopeProblem({ ...okReply, refused: "outside the role" }) ?? "", /`ok` must be false/, "a refusal in words with ok true is named");
+  assert.match(envelopeProblem({ ...okReply, escalate: "send to the manager" }) ?? "", /`ok` must be false/, "an escalation in words with ok true is named");
+  assert.equal(envelopeProblem({ ...okReply, ok: false, refused: "outside the role", output: {} }), null);
   assert.match(envelopeProblem({ ...okReply, refused: undefined }) ?? "", /`refused` is missing: it must be text or null/);
   assert.match(envelopeProblem({ ...okReply, escalate: false }) ?? "", /`escalate` must be text or null/);
   assert.match(envelopeProblem({ ...okReply, citations: null }) ?? "", /`citations` must be a list/);
@@ -229,7 +232,7 @@ test("a skill with no approved contract is exactly what it was: the committed li
   const committed = read("kb/sop/SOP-LIC-014/skills/sop-lic-014-fee-and-payment-officer.SKILL.md");
   const built = extractSkill("SOP-LIC-014", "Fee and Payment Officer");
   assert.equal(built.markdown, committed, "no contract lines without an approved contract");
-  assert.doesNotMatch(committed, /Result format/);
+  assert.doesNotMatch(committed, /Result format|Reply envelope/);
 });
 
 test("with an approved contract, each task of the skill carries it, and the person's edit is what the skill says", () => {
@@ -238,6 +241,29 @@ test("with an approved contract, each task of the skill carries it, and the pers
   const md = extractSkill("SOP-LIC-014", "Fee and Payment Officer", new Map([["T11", { task: "T11", output: "the fee", decision: ["due", "paid"] }]])).markdown;
   assert.match(md, /### T11[\s\S]*- \*\*Result format:\*\*[\s\S]*exactly one of "due" \| "paid"/);
   assert.notEqual(md, read("kb/sop/SOP-LIC-014/skills/sop-lic-014-fee-and-payment-officer.SKILL.md"));
+  assert.match(md, /## Reply envelope[\s\S]*`ok` is false whenever you refuse or escalate[\s\S]*`ok` must be false/, "the reply envelope is part of the skill, so a format problem is fixed where the skill is built");
+});
+
+test("what the person approved a task to produce reaches the skill when it differs from the SOP's own Output line, and only then", () => {
+  const sop = "a status and reason for every application";
+  const same = contractLines({ task: "T04", output: sop, decision: ["meets", "query"] }, sop).join("\n");
+  assert.doesNotMatch(same, /Output as approved/, "an unedited output adds nothing");
+  const edited = contractLines({ task: "T04", output: `${sop}. "query" is a status: return it as the decision with ok true and name the Panel Chair in the answer`, decision: ["meets", "query"] }, sop).join("\n");
+  assert.match(edited, /- \*\*Output as approved:\*\* a status and reason for every application\. "query" is a status[\s\S]*Panel Chair in the answer\./);
+  assert.doesNotMatch(contractLines({ task: "T04", output: sop, decision: null }).join("\n"), /Output as approved/, "no SOP text to compare with: nothing is added");
+  const md = extractSkill("SOP-LIC-014", "Fee and Payment Officer", new Map([["T11", { task: "T11", output: "the fee, and the date it is due", decision: null }]])).markdown;
+  assert.match(md, /Output as approved:\*\* the fee, and the date it is due\./, "the engine writes the person's wording into the skill");
+});
+
+test("a contract proposal is asked of the job holder by name, a decision closes it, and the route raises it", () => {
+  const svc = read("src/lib/un/inbox-service.ts");
+  assert.match(svc, /export async function noticeContract/);
+  assert.match(svc, /job_title \?\? ""\)\.trim\(\)\.toLowerCase\(\) === o\.profile\.trim\(\)\.toLowerCase\(\) && p\.id !== o\.by/, "holders: job title equals the profile, never the proposer");
+  assert.match(svc, /kind: "contract\.approve", user_id: h\.id, letter: "A"/);
+  assert.match(svc, /Nobody holds this job, so the process owner approves/, "no holder: the process owner is asked");
+  assert.match(svc, /await resolveItems\(orgId, key, o\.by\)/);
+  const route = read("src/app/api/admin/un/use-cases/[id]/contract/route.ts");
+  assert.match(route, /await noticeContract\(orgId, id, \{ profile, event: plan\.kind === "proposed" \? "request" : plan\.kind/);
 });
 
 // ---- the gate, the route and the page ----------------------------------------------------------------------------------

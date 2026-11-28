@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { bad, forbidden, notFound, requirePermission } from "@/lib/api-auth";
 import { approversForUseCase } from "@/lib/un/approvers-store";
+import { noticeContract } from "@/lib/un/inbox-service";
 import { holdersOfTitle } from "@/lib/un/authz";
 import { loadPeople } from "@/lib/un/roles-store";
 import { isUuid } from "@/lib/un/model";
@@ -167,6 +168,8 @@ export async function POST(request: Request, { params }: Ctx) {
   const w = await append(plan.kind, who.email ?? who.id, plan.payload);
   if (w.err) return fail(w.err);
   const next = replayContracts(log);
+  // the job holder is told by name that a proposal waits for them; a decision closes that and tells the others (the save-and-approve step is one decision, not a request)
+  await noticeContract(orgId, id, { profile, event: plan.kind === "proposed" ? "request" : plan.kind, ext: p.uc.ext_id, by: who.id, link: `/admin/federal/use-cases/${id}/sop`, ref: w.entry!.hash, version: next.pending?.version ?? next.approved?.version ?? 0, proposedBy: who.email ?? who.id });
   // an approval or a withdrawal changes the skill: build it again, so what is stored (and kept as a version) is what the contract in force says
   const sk = plan.kind === "proposed" ? null : await rebuild(next, plan.kind === "approved" ? "contract_approved" : "contract_withdrawn");
   return NextResponse.json({ ok: true, kind: plan.kind, hash: w.entry!.hash, version: next.approved?.version ?? 0, pending: next.pending?.version ?? null, ...(sk ? { skill: sk } : {}) });

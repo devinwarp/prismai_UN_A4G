@@ -108,6 +108,34 @@ export async function noticeApproval(orgId: string, useCaseId: string, o: { step
   } catch { /* the inbox is not there yet (its SQL is not applied) or failed: the action itself stands */ }
 }
 
+/**
+ * The output format (contract) of a job profile moved. It is signed by the HOLDER of the job (the person whose job title is the profile) or, when nobody holds it, the process owner.
+ * A proposal is therefore asked of the holder by name, as a decision; with no holder it goes to the people of the "tests" step, as the other approvals do. A decision closes the request
+ * and tells the others, for information. Never throws: a missing inbox must not stop the action that caused it.
+ */
+export async function noticeContract(orgId: string, useCaseId: string, o: { profile: string; event: "request" | "approved" | "withdrawn"; ext: string; by: string; link: string; ref: string; version: number; proposedBy?: string }): Promise<void> {
+  try {
+    const key = `contract:${useCaseId}:${o.profile}:open`;
+    const what = `The output format of ${o.profile}`;
+    if (o.event === "request") {
+      const body = `${what} for ${o.ext} has a proposal (version ${o.version}) from ${o.proposedBy ?? "a colleague"}. You hold this job, so you approve what its agent returns: read it, change anything that is wrong, then approve. Approving rebuilds the agent's skill with your wording; nobody else approves it again.`;
+      const holders = (await loadPeople(orgId)).filter((p) => (p.job_title ?? "").trim().toLowerCase() === o.profile.trim().toLowerCase() && p.id !== o.by);
+      if (holders.length) {
+        const c = await contextOfUseCase(orgId, useCaseId);
+        await addItems(orgId, holders.map((h): NewItem => ({
+          kind: "contract.approve", user_id: h.id, letter: "A", subject: `${what}: approval needed for ${o.ext}`, body, entity: c.entity ?? null, country: c.country ?? null, use_case_id: useCaseId, link: o.link,
+          payload: { step: "tests", profile: o.profile, version: o.version }, dedupe_key: key, created_by: "system",
+        })));
+        return;
+      }
+      await notifyUseCase(orgId, useCaseId, { step: "tests", kind: "contract.proposed", decisionKind: "contract.approve", subject: `${what}: approval needed for ${o.ext}`, body: `${body.replace("You hold this job, so you approve", "Nobody holds this job, so the process owner approves")}`, link: o.link, dedupe: key, exclude: [o.by], created_by: "system" });
+      return;
+    }
+    await resolveItems(orgId, key, o.by);
+    await notifyUseCase(orgId, useCaseId, { step: "tests", kind: `contract.${o.event}`, subject: `${what} ${o.event} for ${o.ext}`, body: `${what} for ${o.ext} was ${o.event}.`, link: o.link, dedupe: `${key.replace(/:open$/, "")}:${o.ref}:${o.event}`, exclude: [o.by], inform: true, created_by: "system" });
+  } catch { /* the inbox is not there yet (its SQL is not applied) or failed: the action itself stands */ }
+}
+
 // ---- the People agent: positions nobody holds, and countries without a governance admin ---------------------------------------------------------------
 
 async function tickedProfiles(orgId: string): Promise<Record<string, string[]>> {
