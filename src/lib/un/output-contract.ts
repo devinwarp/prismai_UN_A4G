@@ -55,9 +55,28 @@ export function contractOf(task: string, body: string): OutputContract {
 const list = (values: string[]) => values.map((v) => `"${v}"`).join(" | ");
 
 /** The line the skill carries under the task: what the agent must return. */
-export function contractLines(c: OutputContract): string[] {
+export function contractLines(c: OutputContract, derivedOutput?: string): string[] {
+  // what the person approved the task to produce, when they changed what the SOP's own Output line says: the agent follows the skill, so their wording is written into it
+  const norm = (x: string) => x.replace(/\s+/g, " ").replace(/\.$/, "").trim().toLowerCase();
+  const wording = c.output.trim() && derivedOutput !== undefined && norm(c.output) !== norm(derivedOutput);
   return [
+    ...(wording ? [`- **Output as approved:** ${c.output.trim().replace(/\.$/, "")}.`] : []),
     `- **Result format:** put the result and its reason in \`output.answer\`${c.decision ? ", beginning with the decision" : ""}.${c.decision ? ` Put the decision in \`output.facts.decision\`, exactly one of ${list(c.decision)}.` : ""} Cite the SOP passages you relied on in \`citations\`. Put any other detail in the answer text: no other key in \`output.facts\` is defined, so do not add one.`,
+  ];
+}
+
+/** The reply envelope every task shares, written into a skill that carries approved contracts (the compiled skill has its own copy of the same rules). */
+export function envelopeLines(): string[] {
+  return [
+    "## Reply envelope",
+    "Return one JSON object and nothing else, with every key present:",
+    "```json",
+    '{"ok":true,"refused":null,"escalate":null,"needs_human":false,"output":{"answer":"...","facts":{}},"citations":[]}',
+    "```",
+    "- `ok` is false whenever you refuse or escalate: then `refused` or `escalate` says why and to whom, as text. If `refused` or `escalate` holds text, `ok` must be false.",
+    "- `needs_human` is true or false, never left out; it is true for any decision the SOP reserves for a person.",
+    "- `citations` holds the passage ids you used; an answer with none is not accepted.",
+    "",
   ];
 }
 
