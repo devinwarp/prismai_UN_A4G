@@ -9,7 +9,7 @@ import { tr } from "@/lib/un/i18n/dict";
 export function VerdictBadge({ verdict, size = "sm" }: { verdict: Verdict | null; size?: "sm" | "lg" }) {
   const lang = useLang();
   const m = verdict ? VERDICT_META[verdict] : null;
-  const pad = size === "lg" ? "px-3 py-1 text-sm" : "px-2 py-0.5 text-[11px]";
+  const pad = size === "lg" ? "px-3 py-1 text-sm" : "px-2 py-0.5 text-xs";
   return (
     <span
       title={verdict ? verdictHint(lang, verdict) : tr(lang, "ua.vh.none", "Not assessed yet")}

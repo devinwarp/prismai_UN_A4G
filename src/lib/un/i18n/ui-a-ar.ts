@@ -25,6 +25,7 @@ export const UI_A_AR: Record<string, string> = {
   "ua.reg.sop.start": "ابدأ هنا",
   "ua.reg.sop.none": "لا يوجد إجراء تشغيل",
   "ua.reg.sop.sample": "نموذج",
+  "ua.reg.sop.uploaded": "إجراء مرفوع",
   "pf.sop.sample_text": "نموذج مرفق مع التطبيق. لم يُربط بحالة الاستخدام هذه.",
   "pf.sop.attached_version": "الإصدار المرتبط {v}",
   "pf.sop.source.unavailable": "نص إجراء التشغيل المرتبط غير متاح.",

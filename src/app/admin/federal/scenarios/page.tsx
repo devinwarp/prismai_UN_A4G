@@ -54,7 +54,7 @@ export default async function ScenariosPage({ searchParams }: { searchParams: Pr
                     {WHAT[s.id] && <p className="mt-1 max-w-[72ch] text-sm text-ink-soft"><T k={`ua.sc.${s.id}.what`} en={WHAT[s.id]} /></p>}
                     <ol className="mt-2 flex flex-wrap gap-1.5" aria-label={`${s.steps.length} steps`} dir="ltr">
                       {s.steps.map((st) => (
-                        <li key={st.step} className="flex h-6 min-w-8 items-center justify-center rounded-md border border-line font-mono text-[11px] text-ink-soft">{st.step}</li>
+                        <li key={st.step} className="flex h-6 min-w-8 items-center justify-center rounded-md border border-line font-mono text-xs text-ink-soft">{st.step}</li>
                       ))}
                     </ol>
                   </div>
@@ -62,7 +62,7 @@ export default async function ScenariosPage({ searchParams }: { searchParams: Pr
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-ink-soft"><T k="sc.country.empty" en="No staged scenarios are available for this country." /></p>}
+          ) : <p className="text-sm text-ink-soft"><T k="sc.country.empty" en="No staged scenarios are available for this country." />{" "}<Link href="/admin/federal/scenarios?country=UAE" className="font-medium text-ink underline underline-offset-4"><T k="empty.uae" en="See the UAE demonstration" /></Link></p>}
         </WorkspacePane>
         <WorkspacePane id="scenarios-history" title={<T k="sc.past" en="Past runs" />}>
           {runs.length ? (

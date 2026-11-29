@@ -100,7 +100,7 @@ export function PeopleRoles({ person, people, rows, useCases, may, me, caseOwner
           ))}
         </ul>
       )}
-      {past.length > 0 && <p className="mt-2 text-[11px] text-ink-soft">{tr(lang, "pe.history", "Revoked")}: {past.map((r) => `${r.role} (${heldFor(r)}, ${new Date(r.revoked_at!).toLocaleDateString("en-GB")})`).join(", ")}</p>}
+      {past.length > 0 && <p className="mt-2 text-xs text-ink-soft">{tr(lang, "pe.history", "Revoked")}: {past.map((r) => `${r.role} (${heldFor(r)}, ${new Date(r.revoked_at!).toLocaleDateString("en-GB")})`).join(", ")}</p>}
       </section>
 
       {mayGrant && user !== me && (

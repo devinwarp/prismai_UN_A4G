@@ -45,7 +45,7 @@ function Entry({ e }: { e: LogEntry }) {
   return (
     <li className="rounded-2xl border border-line bg-card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-mono text-[11px] tracking-wide text-ink-soft uppercase">#{e.seq} · <T k={`tu.k.${e.kind}`} en={KIND_EN[e.kind]} /></p>
+        <p className="font-mono text-xs tracking-wide text-ink-soft uppercase">#{e.seq} · <T k={`tu.k.${e.kind}`} en={KIND_EN[e.kind]} /></p>
         <p className="text-xs text-ink-soft tabular-nums">{new Date(e.at).toLocaleString("en-GB", DUBAI)} · {e.actor}</p>
       </div>
 

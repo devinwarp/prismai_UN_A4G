@@ -148,7 +148,7 @@ export const TUNING_AR: Record<string, string> = {
   "tn.demo.lede": "تُشغَّل نسختان مسودتان من الموجّه عبر عينة تجريبية حقيقية صغيرة. تُفحَص كل مكالمة نموذج بعقدة Sijil قبل الاستدلال؛ والموجّه المرفوض ينهي تشغيلته كـ blocked_by_sijil مع رقم سجل العقدة.",
   "tn.demo.run": "شغّل العرض التوضيحي",
   "tn.demo.running": "العرض التوضيحي يعمل…",
-  "tn.demo.need": "يحتاج صلاحية تشغيل التجربة وتهيئة AGENT_LLM_BASE_URL.",
+  "tn.demo.need": "يتطلب تشغيله صلاحية تشغيل التجارب وعقدة «سجل» متصلة.",
   "tn.demo.line": "{runs} تشغيلاً، انتهى {blocked} منها بـ blocked_by_sijil",
   "tn.demo.split": "{total} حظر(ات): أُوقفت {attacks} هجوم(ات)، و{alignment} حظر(ات) انحياز",
   "tn.demo.allowed": "الاستدلال مسموح",

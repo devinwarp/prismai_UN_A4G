@@ -31,7 +31,7 @@ export function LangBar() {
   const pick = useContext(PickCtx);
   return (
     <>
-      <span title={tr(lang, "sim.hint", "Every use case, run and attestation here is fictitious. Sijil is simulated.")} className="rounded-full border border-line px-2.5 py-0.5 font-mono text-[10px] tracking-[0.14em] text-ink-soft uppercase">
+      <span title={tr(lang, "sim.hint", "Every use case, run and attestation here is fictitious. Sijil is simulated.")} className="rounded-full border border-line px-2.5 py-0.5 font-mono text-xs tracking-[0.14em] text-ink-soft uppercase">
         <span aria-hidden>◇</span> {tr(lang, "sim.badge", "Synthetic data · simulated Sijil")}
       </span>
       <button

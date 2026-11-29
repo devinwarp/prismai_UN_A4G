@@ -74,12 +74,12 @@ export default function SijilPanel({ uc, runs, goals, attestation: a, thresholds
         eyebrow={liveMode ? tr(lang, "uc.sj.eyebrow", "Pilot attestation") : tr(lang, "uc.sj.eyebrow_sim", "Pilot attestation · simulated")}
         title={tr(lang, "uc.sj.title", "Does the pilot pass?")}
         aside={
-          <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] tracking-widest uppercase ${verifyFailed ? "border-ember/60 text-ember" : "border-lit/50 bg-lit-soft/40 text-lit-deep"}`} title={liveMode ? tr(lang, "uc.sj.badge_live_t", "Sijil attests approvals and the record chain; accuracy, hallucination and goal alignment are simulated") : tr(lang, "uc.sj.badge_sim_t", "No SIJIL_BASE_URL set; this adapter is simulated")}>
+          <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs tracking-widest uppercase ${verifyFailed ? "border-ember/60 text-ember" : "border-lit/50 bg-lit-soft/40 text-lit-deep"}`} title={liveMode ? tr(lang, "uc.sj.badge_live_t", "Sijil attests approvals and the record chain; accuracy, hallucination and goal alignment are simulated") : tr(lang, "uc.sj.badge_sim_t", "No live Sijil node is connected, so these results are simulated")}>
             <span aria-hidden>{liveMode ? (verifyFailed ? "✕" : "●") : "◌"}</span>
             {!liveMode ? tr(lang, "uc.sj.simulated", "SIMULATED") : verifyFailed ? tr(lang, "uc.sj.live_bad", "LIVE: chain NOT verified") : `${tr(lang, "uc.sj.live_node", "LIVE: Sijil node")} ${liveNode ?? tr(lang, "uc.sj.not_pulled", "(not pulled yet)")}${liveNode ? tr(lang, "uc.sj.chain_ok", ", chain verified") : ""}`}
           </span>
         }
-        lede={liveMode ? tr(lang, "uc.sj.lede_live", "Approval and disclosure rejects come from the Sijil record chain (approval rejects are inferred). Accuracy, hallucination and goal alignment are simulated: Sijil does not measure them. The thresholds and hard criteria are the real rules.") : tr(lang, "uc.sj.lede_sim", "Synthetic runs only. Set SIJIL_BASE_URL to pull from a live Sijil node; the thresholds and hard criteria below are the real rules.")}
+        lede={liveMode ? tr(lang, "uc.sj.lede_live", "Approval and disclosure rejects come from the Sijil record chain (approval rejects are inferred). Accuracy, hallucination and goal alignment are simulated: Sijil does not measure them. The thresholds and hard criteria are the real rules.") : tr(lang, "uc.sj.lede_sim", "These runs use made-up data because no live Sijil node is connected. The thresholds and hard criteria below are the real rules.")}
       >
         <div className={`${card} flex flex-wrap items-center justify-between gap-4`}>
           <p role="status" className="flex items-center gap-3">
@@ -158,12 +158,12 @@ export default function SijilPanel({ uc, runs, goals, attestation: a, thresholds
                 <li key={r.id} className="border-t border-line pt-3 first:border-0 first:pt-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full border px-2 py-0.5 font-mono text-[11px] ${r.pass ? "border-lit/50 text-lit-deep" : "border-ember/60 text-ember"}`}>{r.pass ? `✓ ${tr(lang, "uc.sj.pass", "PASS")}` : `✕ ${tr(lang, "uc.sj.fail", "FAIL")}`}</span>
+                      <span className={`rounded-full border px-2 py-0.5 font-mono text-xs ${r.pass ? "border-lit/50 text-lit-deep" : "border-ember/60 text-ember"}`}>{r.pass ? `✓ ${tr(lang, "uc.sj.pass", "PASS")}` : `✕ ${tr(lang, "uc.sj.fail", "FAIL")}`}</span>
                       <span><bdi dir="ltr">{new Date(r.created_at).toLocaleString("en-GB", { timeZone: "Asia/Dubai" })}</bdi> · {r.runs} {tr(lang, "uc.sj.runs_lc", "runs")}{i === 0 ? ` · ${tr(lang, "uc.sj.latest", "latest")}` : ""}</span>
                     </span>
                     <button className="font-medium underline underline-offset-2" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? tr(lang, "uc.sj.hide", "Hide") : tr(lang, "uc.sj.view", "View")}</button>
                   </div>
-                  <p dir="ltr" className="mt-1 text-start font-mono text-[11px] break-all text-ink-soft">sha256 {r.sha256.slice(0, 16)}…</p>
+                  <p dir="ltr" className="mt-1 text-start font-mono text-xs break-all text-ink-soft">sha256 {r.sha256.slice(0, 16)}…</p>
                   {open === r.id && <pre dir="auto" className="mt-2 max-h-96 overflow-auto rounded-lg border border-line bg-paper p-3 text-xs whitespace-pre-wrap">{r.content}</pre>}
                 </li>
               ))}
@@ -181,7 +181,7 @@ export default function SijilPanel({ uc, runs, goals, attestation: a, thresholds
         <div {...scrollRegion("sj-runs-cap")} className="relative max-h-[28rem] overflow-auto rounded-2xl border border-line bg-card">
           <table className="w-full min-w-[40rem] text-sm">
             <caption id="sj-runs-cap" className="sr-only">{tr(lang, "uc.sj.table_cap", "Pilot runs with accuracy, hallucination, alignment and rejects")}</caption>
-            <thead className="sticky top-0 bg-card text-start font-mono text-[11px] tracking-wide text-ink-soft uppercase shadow-[0_1px_0_var(--color-line)]">
+            <thead className="sticky top-0 bg-card text-start font-mono text-xs tracking-wide text-ink-soft uppercase shadow-[0_1px_0_var(--color-line)]">
               <tr>
                 <th scope="col" className="px-4 py-3 text-start font-normal">{tr(lang, "uc.sj.col_run", "Run")}</th><th scope="col" className="text-start font-normal">{tr(lang, "uc.sj.col_actions", "Actions")}</th>
                 <th scope="col" className="text-start font-normal">{tr(lang, "uc.sj.col_acc", "Accuracy")}</th><th scope="col" className="text-start font-normal">{tr(lang, "uc.sj.col_hal", "Hallucination")}</th>

@@ -57,7 +57,7 @@ export function TargetProgress({ d, deadline, deadlineNote, asOf }: { d: Dashboa
     <div className="rounded-2xl border border-line bg-card p-5 sm:p-7">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] lg:gap-12">
         <div>
-          <p className="font-mono text-[11px] tracking-[0.22em] text-ink-soft uppercase">{tr(lang, "ua.tp.toward", "Deployed toward target")}</p>
+          <p className="font-mono text-xs tracking-[0.22em] text-ink-soft uppercase">{tr(lang, "ua.tp.toward", "Deployed toward target")}</p>
           <p className="font-display mt-2 flex items-baseline gap-2 tabular-nums">
             <span className="text-6xl leading-none font-medium sm:text-7xl">{d.deployed}</span>
             <span className="text-2xl text-ink-soft">{fmt(tr(lang, "ua.tp.of", "of {n}"), { n: d.targetCount })}</span>
@@ -88,7 +88,7 @@ export function TargetProgress({ d, deadline, deadlineNote, asOf }: { d: Dashboa
             fill="var(--color-v-sup)"
             note={`${d.aligned}/${d.total} · ${d.alignedPct}%`}
           />
-          <p className="flex items-center gap-2 font-mono text-[11px] text-ink-soft">
+          <p className="flex items-center gap-2 font-mono text-xs text-ink-soft">
             <span aria-hidden className="inline-block h-3 w-0.5 shrink-0 bg-ink" /> {fmt(tr(lang, "ua.tp.line", "Target line: {n} use cases ({p}%). Alignment is reported beside deployment, never merged into it."), { n: d.targetCount, p: d.targetPercent })}
           </p>
         </div>
@@ -102,7 +102,7 @@ export function TargetProgress({ d, deadline, deadlineNote, asOf }: { d: Dashboa
           [tr(lang, "ua.tp.k.stuck", "Deployed, not aligned"), String(stuck), stuck ? tr(lang, "ua.tp.s.stuck", "deployed but not aligned") : tr(lang, "ua.tp.s.nofail", "none failing")],
         ].map(([k, v, s]) => (
           <div key={k} className="bg-card px-4 py-3">
-            <dt className="font-mono text-[10px] tracking-widest text-ink-soft uppercase">{k}</dt>
+            <dt className="font-mono text-xs tracking-widest text-ink-soft uppercase">{k}</dt>
             <dd className="font-display mt-1 text-2xl font-medium tabular-nums"><bdi dir="ltr">{v}</bdi></dd>
             <dd className="text-xs text-ink-soft">{s}</dd>
           </div>
@@ -181,7 +181,7 @@ export function StagePipeline({ byStage }: { byStage: Dashboard["byStage"] }) {
             <li key={s.stage} className="flex flex-col items-center gap-1.5 desk:gap-1">
               <span className="font-mono text-xs tabular-nums">{s.count}</span>
               <span aria-hidden className="bar-grow block w-full rounded-t-md bg-lit [height:var(--h)] desk:[height:var(--hd)] short:[height:var(--hs)]" style={{ ["--h" as string]: `${Math.max(3, (s.count / max) * 72)}px`, ["--hd" as string]: `${Math.max(3, (s.count / max) * 30)}px`, ["--hs" as string]: `${Math.max(3, (s.count / max) * 18)}px`, opacity: s.count ? 1 : 0.25, transformOrigin: "bottom" }} />
-              <span className="w-full border-t border-line px-0.5 pt-1 text-center font-mono text-[10px] whitespace-nowrap text-ink-soft uppercase">{stageLabel(lang, s.stage)}</span>
+              <span className="w-full border-t border-line px-0.5 pt-1 text-center font-mono text-xs whitespace-nowrap text-ink-soft uppercase">{stageLabel(lang, s.stage)}</span>
             </li>
           ))}
         </ol>
@@ -253,14 +253,14 @@ export function QuadrantVerdictMatrix({ useCases, tallies = [] }: { useCases: Un
         <caption id="qvm-cap" className="sr-only">{tr(lang, "ua.qvm.cap", "Number of use cases per quadrant and verdict")}</caption>
         <thead>
           <tr>
-            <th scope="col" className="text-start font-mono text-[10px] font-normal whitespace-nowrap text-ink-soft uppercase">{tr(lang, "ua.col.quad", "Quadrant")}</th>
+            <th scope="col" className="text-start font-mono text-xs font-normal whitespace-nowrap text-ink-soft uppercase">{tr(lang, "ua.col.quad", "Quadrant")}</th>
             {cols.map(({ verdict, label, glyph, color }) => (
               <th key={verdict ?? "none"} scope="col" className="w-[9%] min-w-7 px-1 pb-1 text-center whitespace-nowrap" title={label}>
                 <span aria-hidden style={{ color }}>{glyph}</span>
                 <span className="sr-only">{label}</span>
               </th>
             ))}
-            <th scope="col" className="ps-2 text-end font-mono text-[10px] font-normal whitespace-nowrap text-ink-soft uppercase">{tr(lang, "ua.col.total", "Total")}</th>
+            <th scope="col" className="ps-2 text-end font-mono text-xs font-normal whitespace-nowrap text-ink-soft uppercase">{tr(lang, "ua.col.total", "Total")}</th>
           </tr>
         </thead>
         <tbody>
@@ -270,7 +270,7 @@ export function QuadrantVerdictMatrix({ useCases, tallies = [] }: { useCases: Un
             <tr key={q}>
               <th scope="row" className="py-1 pe-3 text-start font-normal whitespace-nowrap desk:py-0 desk:pe-2 desk:text-xs desk:leading-4">
                 {quadLabel(lang, q)}
-                {t && <span className="hidden font-mono text-[10px] leading-3 text-ink-soft desk:block" title={fmt(tr(lang, "ua.tally.row", "{d}/{t} deployed · {c} aligned"), { d: t.deployed, t: t.total, c: t.aligned })}><bdi dir="ltr">{t.deployed}/{t.total}</bdi> · <bdi dir="ltr">{t.aligned}</bdi> ✓</span>}
+                {t && <span className="hidden font-mono text-xs leading-3 text-ink-soft desk:block" title={fmt(tr(lang, "ua.tally.row", "{d}/{t} deployed · {c} aligned"), { d: t.deployed, t: t.total, c: t.aligned })}><bdi dir="ltr">{t.deployed}/{t.total}</bdi> · <bdi dir="ltr">{t.aligned}</bdi> ✓</span>}
               </th>
               {cols.map(({ verdict, color }) => {
                 const n = cell(q, verdict);
@@ -317,7 +317,7 @@ function EntityChip({ r, active, onSelect }: { r: Tally; active: string; onSelec
       className="block w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-start hover:border-ink-soft aria-pressed:border-ink aria-pressed:bg-paper-deep"
     >
       <span dir="auto" className="block truncate text-xs font-medium">{r.key}</span>
-      <span className="mt-1 block font-mono text-[10px] text-ink-soft tabular-nums"><bdi dir="ltr">{r.deployed}/{r.total}</bdi> · <bdi dir="ltr">{r.aligned}</bdi> ✓</span>
+      <span className="mt-1 block font-mono text-xs text-ink-soft tabular-nums"><bdi dir="ltr">{r.deployed}/{r.total}</bdi> · <bdi dir="ltr">{r.aligned}</bdi> ✓</span>
       <span className="relative mt-1 block h-1.5 rounded-full bg-track" aria-hidden>
         <span className="bar-grow absolute inset-y-0 start-0 rounded-full" style={{ width: `${pct(r.deployed, r.total)}%`, background: "var(--color-lit)" }} />
         <span className="bar-grow absolute inset-y-0 start-0 rounded-full" style={{ width: `${pct(r.aligned, r.total)}%`, background: "var(--color-v-sup)" }} />
@@ -350,7 +350,7 @@ function EntityDirectory({ rows, active, onSelect }: { rows: Tally[]; active: st
             <button type="button" onClick={() => onSelect(active === r.key ? "" : r.key)} aria-pressed={active === r.key} className="block w-full px-3 py-2 text-start hover:bg-paper-deep aria-pressed:bg-paper-deep">
               <span className="flex items-baseline justify-between gap-3">
                 <span dir="auto" className="min-w-0 truncate text-sm">{active === r.key && <span aria-hidden>● </span>}{r.key}</span>
-                <span className="shrink-0 font-mono text-[11px] text-ink-soft tabular-nums"><bdi dir="ltr">{r.deployed}/{r.total}</bdi> · <bdi dir="ltr">{r.aligned}</bdi> ✓</span>
+                <span className="shrink-0 font-mono text-xs text-ink-soft tabular-nums"><bdi dir="ltr">{r.deployed}/{r.total}</bdi> · <bdi dir="ltr">{r.aligned}</bdi> ✓</span>
               </span>
               <span className="relative mt-1.5 block h-1.5 rounded-full bg-track" aria-hidden>
                 <span className="absolute inset-y-0 start-0 rounded-full" style={{ width: `${pct(r.deployed, r.total)}%`, background: "var(--color-lit)" }} />
@@ -382,7 +382,7 @@ export function EntityStrip({
     <div data-tour="entities" className="relative">
       <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 desk:mb-1.5 desk:pe-28">
         <h3 className="text-base font-medium desk:text-sm">{tr(lang, "pf.q.entity", "Which entities are furthest along?")}</h3>
-        <p className="flex gap-x-3 font-mono text-[11px] text-ink-soft">
+        <p className="flex gap-x-3 font-mono text-xs text-ink-soft">
           <span><span aria-hidden className="me-1 inline-block h-2 w-2 rounded-full bg-lit" />{tr(lang, "hl.deployed_l", "deployed")}</span>
           <span><span aria-hidden className="me-1 inline-block h-2 w-2 rounded-full" style={{ background: "var(--color-v-sup)" }} />{tr(lang, "ua.legend.compliant", "aligned")}</span>
         </p>

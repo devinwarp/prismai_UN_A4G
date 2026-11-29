@@ -20,6 +20,7 @@ import { USECASE_UI_AR } from "./usecase-ui-ar.ts";
 import { SIJIL_RUN_AR } from "./sijil-run-ar.ts";
 import { INBOX_AR } from "./inbox-ar.ts";
 import { PEOPLE_AR } from "./people-ar.ts";
+import { NAV_AR } from "./nav-ar.ts";
 
 // Lightweight Arabic/English dictionary for the federal admin UI. Pure, no
 // library. Keys not found fall back to the English text passed by the caller,
@@ -133,6 +134,7 @@ export const AR: Record<string, string> = {
   "pipe.decide": "قرار",
   "pipe.sign": "توقيع",
   "pipe.check.l": "أُطلقت {a} من {b} خطوات من الأدلة",
+  "pipe.check.n": "خطوات الأدلة المسجلة: {a}",
   "pipe.decide.l": "بانتظار الأدلة",
   "pipe.signed": "وقّع {who}",
   "pipe.sign.now": "دورك: يوقّع شخص",
@@ -369,6 +371,7 @@ export const AR: Record<string, string> = {
   ...PEOPLE_AR,
   ...INBOX_AR,
   ...UI_C_AR,
+  ...NAV_AR,
 };
 
 /** Look up a key; fall back to the English text supplied at the call site. */

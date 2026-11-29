@@ -22,7 +22,7 @@ const FLAG_META: Record<FlagId, { k: string; en: string; hintEn: string }> = {
   affects_rights: { k: "sop.f.affects_rights", en: "Affects people's rights", hintEn: "Technical term: affects rights. Fees, penalties, eligibility or appeals. A person must make the final call." },
   irreversible: { k: "sop.f.irreversible", en: "Cannot be undone", hintEn: "Technical term: irreversible. Once done it cannot be reversed, so a person approves it first." },
 };
-const chip = "inline-flex items-center gap-1.5 rounded-md bg-paper-deep px-1.5 py-0.5 font-mono text-[11px]";
+const chip = "inline-flex items-center gap-1.5 rounded-md bg-paper-deep px-1.5 py-0.5 font-mono text-xs";
 const num = (n: number) => n.toLocaleString("en-US");
 const MAX = 200_000;
 
@@ -156,7 +156,7 @@ export default function SopWorkbench({ samples, canEdit, uc02Id, country, entiti
           </section>
           <div className="my-4 grid min-w-0 gap-4 lg:grid-cols-2 desk:min-h-0 desk:flex-1 desk:grid-cols-3 short:my-3 short:gap-3">
             <div {...scrollRegion("sop-in")} className="min-h-0 min-w-0 rounded-xl border border-line bg-card p-4 lg:col-span-2 desk:col-span-1 desk:overflow-y-auto short:p-3">
-              <h2 id="sop-in" className="font-mono text-[11px] tracking-[0.22em] text-ink-soft uppercase">{t("sop.pick", "Choose a sample procedure")}</h2>
+              <h2 id="sop-in" className="font-mono text-xs tracking-[0.22em] text-ink-soft uppercase">{t("sop.pick", "Choose a sample procedure")}</h2>
               <ul className="mt-3 flex flex-wrap gap-2 short:mt-2 short:gap-1.5">
                 {samples.map((s) => (
                   <li key={s.id}>
@@ -183,7 +183,7 @@ export default function SopWorkbench({ samples, canEdit, uc02Id, country, entiti
               ) : (
                 <p role="note" className="mt-3 max-w-[68ch] text-sm text-ink-soft">{t("sop.viewer", "Judge view: the samples are precomputed and read-only. Adding a procedure and promoting it need an admin.")}</p>
               )}
-              <h2 className="font-mono mt-5 text-[11px] tracking-[0.22em] text-ink-soft uppercase short:mt-3">{t("sop.flags", "Risks to check")}</h2>
+              <h2 className="font-mono mt-5 text-xs tracking-[0.22em] text-ink-soft uppercase short:mt-3">{t("sop.flags", "Risks to check")}</h2>
               {flagsOn.length === 0 ? (
                 <p className="mt-2 text-sm">{t("sop.noflags", "No risk found in the text. A person should still read it.")}</p>
               ) : (
@@ -199,7 +199,7 @@ export default function SopWorkbench({ samples, canEdit, uc02Id, country, entiti
                   ))}
                 </ul>
               )}
-              <h2 className="font-mono mt-5 text-[11px] tracking-[0.22em] text-ink-soft uppercase">{t("sop.cands", "What could change, and why")}</h2>
+              <h2 className="font-mono mt-5 text-xs tracking-[0.22em] text-ink-soft uppercase">{t("sop.cands", "What could change, and why")}</h2>
               <ul className="mt-2 divide-y divide-line border-y border-line">
                 {a.candidates.map((c) => (
                   <li key={c.class} className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto] desk:grid-cols-1">
@@ -222,7 +222,7 @@ export default function SopWorkbench({ samples, canEdit, uc02Id, country, entiti
               )}
             </div>
             <section aria-labelledby="sop-steps" className="flex min-h-0 min-w-0 flex-col rounded-xl border border-line bg-card p-4 short:p-3">
-              <h2 id="sop-steps" className="font-mono text-[11px] tracking-[0.22em] text-ink-soft uppercase">{t("sop.steps", "Steps found")}</h2>
+              <h2 id="sop-steps" className="font-mono text-xs tracking-[0.22em] text-ink-soft uppercase">{t("sop.steps", "Steps found")}</h2>
               <div {...scrollRegion("sop-steps")} className="mt-2 desk:min-h-0 desk:flex-1 desk:overflow-y-auto">
               <ol className="divide-y divide-line border-y border-line">
                 {a.steps.map((s) => {
@@ -231,7 +231,7 @@ export default function SopWorkbench({ samples, canEdit, uc02Id, country, entiti
                   return (
                     <li key={s.id}>
                       <button type="button" aria-pressed={on} onClick={() => toggle([s.id])} className={`w-full px-2 py-2.5 text-start text-sm hover:bg-paper-deep ${on ? "bg-lit-soft" : ""}`}>
-                        <span className="font-mono text-[11px] text-ink-soft"><bdi dir="ltr">{s.id}</bdi> · {t("sop.line", "line")} {s.cite.start}{s.cite.end > s.cite.start ? `-${s.cite.end}` : ""}{c ? ` · ${CLASS_META[c].glyph} ${t(CLASS_META[c].k, CLASS_META[c].en)}` : ""}</span>
+                        <span className="font-mono text-xs text-ink-soft"><bdi dir="ltr">{s.id}</bdi> · {t("sop.line", "line")} {s.cite.start}{s.cite.end > s.cite.start ? `-${s.cite.end}` : ""}{c ? ` · ${CLASS_META[c].glyph} ${t(CLASS_META[c].k, CLASS_META[c].en)}` : ""}</span>
                         <span dir="auto" className="mt-0.5 block">{s.text}</span>
                         {(s.actor || s.systems.length > 0) && (
                           <span className="mt-1 flex flex-wrap gap-1">
@@ -247,7 +247,7 @@ export default function SopWorkbench({ samples, canEdit, uc02Id, country, entiti
               </div>
             </section>
             <section aria-labelledby="sop-source" className="flex min-h-0 min-w-0 flex-col rounded-xl border border-line bg-card p-4 short:p-3">
-              <h2 id="sop-source" className="font-mono text-[11px] tracking-[0.22em] text-ink-soft uppercase">{t("sop.source", "Source text")}</h2>
+              <h2 id="sop-source" className="font-mono text-xs tracking-[0.22em] text-ink-soft uppercase">{t("sop.source", "Source text")}</h2>
               <div ref={sourcePanel} dir="ltr" role="textbox" aria-readonly="true" aria-multiline="true" tabIndex={0} aria-label={t("sop.source", "Source text")} className="mt-2 max-h-[34rem] overflow-auto desk:min-h-0 desk:max-h-none desk:flex-1 rounded-xl border border-line bg-card py-2 font-mono text-[12.5px] leading-6 whitespace-pre-wrap">
                 {lines.map((l, i) => (
                   <span key={i} data-source-line={i + 1} className={`flex gap-3 px-3 ${lit.has(i + 1) ? "bg-lit-soft text-ink" : "text-ink-soft"}`}>

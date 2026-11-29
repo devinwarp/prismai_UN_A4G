@@ -32,8 +32,8 @@ export default function Chain({ log, verification }: { log: Rec[]; verification:
       <ol ref={scroller} {...scrollFocus} className="chain" aria-label={tr(lang, "chain.label", "Logbook records, oldest first")}>
         <li className="flex items-center">
           <span className="chain-block" data-state="ok" style={{ width: "4.5rem", ["--i" as string]: 0 }}>
-            <span className="font-mono text-[10px] tracking-widest text-ink-soft uppercase">{tr(lang, "chain.start", "Start")}</span>
-            <span className="mt-1 block font-mono text-[11px]">0000…</span>
+            <span className="font-mono text-xs tracking-widest text-ink-soft uppercase">{tr(lang, "chain.start", "Start")}</span>
+            <span className="mt-1 block font-mono text-xs">0000…</span>
           </span>
         </li>
         {log.map((r, i) => {
@@ -42,7 +42,7 @@ export default function Chain({ log, verification }: { log: Rec[]; verification:
             <li key={r.trace_id} className="flex items-center">
               <span className="chain-link" data-broken={i === bad} data-dim={bad >= 0 && i > bad} style={{ ["--i" as string]: i + 1 }} aria-hidden />
               <span className="chain-block" data-state={state} style={{ ["--i" as string]: i + 1 }}>
-                <span className="flex items-center justify-between gap-1 font-mono text-[11px]">
+                <span className="flex items-center justify-between gap-1 font-mono text-xs">
                   <span>#{i + 1}</span>
                   <span className={state === "broken" ? "font-medium text-ember" : state === "dim" ? "text-ink-soft" : "text-lit-deep"}>
                     <span aria-hidden>{state === "broken" ? "✕" : state === "dim" ? "?" : "✓"}</span>
@@ -50,10 +50,10 @@ export default function Chain({ log, verification }: { log: Rec[]; verification:
                   </span>
                 </span>
                 <bdi dir="ltr" className="mt-1 block truncate text-xs">{r.agent}</bdi>
-                <span className="block font-mono text-[10px] text-ink-soft"><bdi dir="ltr">{r.step}</bdi>{r.signature ? ` · ${tr(lang, "chain.signed", "signed")}` : ""}</span>
-                <bdi dir="ltr" className="mt-1 block font-mono text-[11px]" title={r.hash}>{r.hash.slice(0, 8)}…</bdi>
-                {state === "broken" && <span className="mt-1 block text-[11px] font-medium text-ember">{tr(lang, "chain.broken", "Fingerprint no longer matches")}</span>}
-                {state === "dim" && <span className="mt-1 block text-[11px]">{tr(lang, "chain.untrusted", "Cannot be trusted")}</span>}
+                <span className="block font-mono text-xs text-ink-soft"><bdi dir="ltr">{r.step}</bdi>{r.signature ? ` · ${tr(lang, "chain.signed", "signed")}` : ""}</span>
+                <bdi dir="ltr" className="mt-1 block font-mono text-xs" title={r.hash}>{r.hash.slice(0, 8)}…</bdi>
+                {state === "broken" && <span className="mt-1 block text-xs font-medium text-ember">{tr(lang, "chain.broken", "Fingerprint no longer matches")}</span>}
+                {state === "dim" && <span className="mt-1 block text-xs">{tr(lang, "chain.untrusted", "Cannot be trusted")}</span>}
               </span>
             </li>
           );

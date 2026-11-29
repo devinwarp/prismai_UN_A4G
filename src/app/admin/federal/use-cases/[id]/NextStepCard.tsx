@@ -15,23 +15,27 @@ export default function NextStepCard({ id, step, readOnly }: { id: string; step:
   const base = `/admin/federal/use-cases/${id}`;
   const stage = (s: StageId) => tr(lang, `jb.stage.${s}`, STAGE_EN[s]);
   const why = (r: ReasonCode | null) => (r ? tr(lang, `jb.r.${r}`, REASON_EN[r]) : "");
+  // a read-only visitor cannot fix anything, so the same links say what they do for them: look
+  const place: Record<FixTarget, string> = { sop: tr(lang, "ns.at.sop", "SOP intake"), targets: tr(lang, "ns.at.targets", "Process targets"), tests: tr(lang, "ns.at.tests", "Tests and parameters"), pilot: tr(lang, "ns.at.pilot", "Pilot") };
   const fix = (t: FixTarget, n: number) =>
-    sub(
+    readOnly ? sub(tr(lang, "ns.view", "View {where} ({n})"), { where: place[t], n }) : sub(
       t === "sop" ? tr(lang, "ns.fix.sop", "Fix on SOP intake ({n})")
       : t === "targets" ? tr(lang, "ns.fix.targets", "Fix on Process targets ({n})")
       : t === "tests" ? tr(lang, "ns.fix.tests", "Fix on Tests and parameters ({n})")
       : tr(lang, "ns.fix.pilot", "Fix on Pilot ({n})"),
       { n },
     );
-  const tone = step.kind === "blocked" || step.kind === "stopped" ? "border-s-fail" : "border-line";
+  const tone = !readOnly && (step.kind === "blocked" || step.kind === "stopped") ? "border-fail" : "border-line";
   const btn = "inline-flex items-center rounded-xl border border-line bg-paper px-3 py-1.5 text-sm font-medium text-ink hover:border-ink focus-visible:outline-2 focus-visible:outline-lit";
   return (
-    <section dir={DIR[lang]} aria-label={tr(lang, "ns.h", "Next step")} data-testid="next-step" className={`mx-auto mt-3 max-w-6xl rounded-2xl border-2 bg-card p-4 sm:px-6 ${tone}`}>
+    <section dir={DIR[lang]} aria-label={tr(lang, "ns.h", "Next step")} data-testid="next-step" className={`mx-auto mt-3 max-w-6xl rounded-2xl border bg-card sm:px-6 ${readOnly ? "p-3" : "p-4"} ${tone}`}>
       <p className="text-xs uppercase tracking-wide text-ink-soft">{tr(lang, "ns.h", "Next step")}</p>
       {step.kind === "blocked" && (
         <>
           <p role="status" className="mt-1 font-display text-lg font-medium">
-            {sub(trN(lang, "ns.blocked", "Release blocked: fix {n} things", step.total, "Release blocked: fix 1 thing"), { n: step.total })}
+            {readOnly
+              ? sub(tr(lang, "ns.notready", "Not ready for release. Items still open: {n}"), { n: step.total })
+              : sub(trN(lang, "ns.blocked", "Release blocked: fix {n} things", step.total, "Release blocked: fix 1 thing"), { n: step.total })}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {step.groups.map((g) => <Link key={g.target} href={`${base}/${g.target}`} className={btn}>{fix(g.target, g.count)}</Link>)}
@@ -67,7 +71,7 @@ export default function NextStepCard({ id, step, readOnly }: { id: string; step:
           )}
         </>
       )}
-      {readOnly && <p className="mt-2 text-sm text-ink-soft">{tr(lang, "ns.readonly", "You have read-only access; a process owner or admin makes these changes.")}</p>}
+      {readOnly && <p className="mt-2 text-sm text-ink-soft">{tr(lang, "ns.readonly", "You are viewing only. A process owner or administrator makes these changes.")}</p>}
     </section>
   );
 }

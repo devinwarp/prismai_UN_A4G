@@ -52,7 +52,7 @@ export default function CountryPolicy({ policy, noTarget, countryId }: { policy:
       {noTarget && <p className="mt-2 max-w-[68ch] text-sm font-medium">{tr(lang, "ua.pg.notarget", "No framework target is recorded for this country yet.")}</p>}
       <div className={`${card} mt-4 space-y-8`}>
         <fieldset>
-          <legend className="font-mono text-[11px] tracking-[0.2em] text-ink-soft uppercase">{tr(lang, "ua.pol.target", "The target")}</legend>
+          <legend className="font-mono text-xs tracking-[0.2em] text-ink-soft uppercase">{tr(lang, "ua.pol.target", "The target")}</legend>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <Field label={tr(lang, "ua.pol.pct", "Target %")} hint={tr(lang, "ua.pol.pct.h", "Share of use cases that must be deployed.")} error={pErr.target}>
               <input type="number" dir="ltr" min={0} max={100} step={1} inputMode="numeric" aria-invalid={!!pErr.target} className={field} value={Number.isNaN(p.target_percent) ? "" : p.target_percent} onChange={(e) => setP({ ...p, target_percent: e.target.value === "" ? NaN : Number(e.target.value) })} />
@@ -64,7 +64,7 @@ export default function CountryPolicy({ policy, noTarget, countryId }: { policy:
         </fieldset>
 
         <fieldset>
-          <legend className="font-mono text-[11px] tracking-[0.2em] text-ink-soft uppercase">{tr(lang, "ua.pol.counts", "What counts as deployed")}</legend>
+          <legend className="font-mono text-xs tracking-[0.2em] text-ink-soft uppercase">{tr(lang, "ua.pol.counts", "What counts as deployed")}</legend>
           <p className="mt-2 text-sm text-ink-soft">{tr(lang, "ua.pol.counts.h", "A use case counts toward the target when its verdict is ticked here.")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {VERDICTS.map((v) => {
@@ -84,7 +84,7 @@ export default function CountryPolicy({ policy, noTarget, countryId }: { policy:
         </fieldset>
 
         <details className="group" open>
-          <summary className="w-fit cursor-pointer font-mono text-[11px] tracking-[0.2em] text-ink-soft uppercase">{tr(lang, "ua.pol.name_sum", "Name, jurisdiction and source")} ▾</summary>
+          <summary className="w-fit cursor-pointer font-mono text-xs tracking-[0.2em] text-ink-soft uppercase">{tr(lang, "ua.pol.name_sum", "Name, jurisdiction and source")} ▾</summary>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <Field label={tr(lang, "ua.pol.name", "Policy name")} error={pErr.name}>
               <input aria-invalid={!!pErr.name} className={field} value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} />
@@ -102,7 +102,7 @@ export default function CountryPolicy({ policy, noTarget, countryId }: { policy:
 
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
           <button className={btnPrimary} disabled={busy || policyInvalid || !policyDirty} onClick={savePolicy}>{tr(lang, "ua.pol.save", "Save policy")}</button>
-          <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] tracking-wide uppercase ${policyDirty ? "border-ember/60 text-ember" : "border-line text-ink-soft"}`}>{policyDirty ? `● ${tr(lang, "ua.pol.unsaved", "Unsaved changes")}` : tr(lang, "ua.pol.saved", "Saved")}</span>
+          <span className={`rounded-full border px-2 py-0.5 font-mono text-xs tracking-wide uppercase ${policyDirty ? "border-ember/60 text-ember" : "border-line text-ink-soft"}`}>{policyDirty ? `● ${tr(lang, "ua.pol.unsaved", "Unsaved changes")}` : tr(lang, "ua.pol.saved", "Saved")}</span>
           {policyDirty && (
             <button type="button" className="text-sm underline underline-offset-2" onClick={() => { setP(savedPolicy); setPolicyMsg(null); }}>{tr(lang, "ua.pol.discard", "Discard changes")}</button>
           )}

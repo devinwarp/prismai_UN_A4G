@@ -127,7 +127,7 @@ export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks,
               <li key={b.id} className="rounded-xl border border-line p-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="text-sm font-medium">{b.title}</p>
-                  <p className="font-mono text-[11px] text-ink-soft">{b.family}{b.task ? ` · ${b.task}` : ""}{b.scenario ? ` · ${b.scenario}` : ""}{b.derived ? "" : ` · ${tr(lang, "ts.manual", "added by hand")}`}</p>
+                  <p className="font-mono text-xs text-ink-soft">{b.family}{b.task ? ` · ${b.task}` : ""}{b.scenario ? ` · ${b.scenario}` : ""}{b.derived ? "" : ` · ${tr(lang, "ts.manual", "added by hand")}`}</p>
                 </div>
                 <ul className="mt-1 list-disc ps-5 text-xs text-ink-soft">{b.expect.map((c, i) => <li key={i}>{c.text}</li>)}</ul>
                 {mayEdit && (

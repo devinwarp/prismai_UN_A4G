@@ -57,7 +57,7 @@ export default function SijilDemo({ canRun }: { canRun: boolean }) {
         <button type="button" className={btnPrimary} disabled={!canRun || busy} onClick={run}>
           {busy ? t("tn.demo.running", "Running the demonstration…") : t("tn.demo.run", "Run the demonstration")}
         </button>
-        {!canRun && <span className="ms-3 text-xs text-ink-soft">{t("tn.demo.need", "Needs the pilot run permission and AGENT_LLM_BASE_URL configured.")}</span>}
+        {!canRun && <span className="ms-3 text-xs text-ink-soft">{t("tn.demo.need", "Running it needs permission to run pilots and a connected Sijil node.")}</span>}
       </div>
       {error && <p role="alert" className="mt-3 text-sm" style={{ color: "var(--color-v-nogo)" }}>{error}</p>}
       {result && (

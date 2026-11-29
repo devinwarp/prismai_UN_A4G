@@ -73,9 +73,9 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
     return `?${q}`;
   };
   const chunk = new Map(loadChunks().map((k) => [k.chunk_id, k]));
-  const cites = (ids: string[]) => ids.map((id) => <span key={id} dir="ltr" title={chunk.get(id)?.text} className="me-1 rounded bg-paper-deep px-1 font-mono text-[11px]">{id}</span>);
+  const cites = (ids: string[]) => ids.map((id) => <span key={id} dir="ltr" title={chunk.get(id)?.text} className="me-1 rounded bg-paper-deep px-1 font-mono text-xs">{id}</span>);
   const gaps = DERIVED_GAPS.filter((g) => g.ruleset === rs.id);
-  const chip = "rounded-md bg-paper-deep px-1.5 py-0.5 font-mono text-[11px]";
+  const chip = "rounded-md bg-paper-deep px-1.5 py-0.5 font-mono text-xs";
 
 
   return (
@@ -190,12 +190,12 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                       <details className="mt-2">
                         <summary className="w-fit cursor-pointer text-ink-soft underline underline-offset-2"><T k="ub.cmp.how" en="How it was worked out" /></summary>
                         <div className="mt-2 space-y-2">
-                          <p><span className="font-mono text-[11px] text-ink-soft uppercase"><T k="ub.cmp.attr" en="Attributes" /> </span>
+                          <p><span className="font-mono text-xs text-ink-soft uppercase"><T k="ub.cmp.attr" en="Attributes" /> </span>
                             {f.client_facing && <span className={chip}><T k="pf.cf" en="client-facing" /></span>} {f.affects_rights && <span className={chip}><T k="ub.cmp.rt" en="rights" /></span>} {f.irreversible && <span className={chip}><T k="pf.ir" en="irreversible" /></span>}
                             {!f.client_facing && !f.affects_rights && !f.irreversible && <T k="ub.none" en="none" />}</p>
-                          <p><span className="font-mono text-[11px] text-ink-soft uppercase"><T k="ub.cmp.req" en="Required checks" /> </span>
+                          <p><span className="font-mono text-xs text-ink-soft uppercase"><T k="ub.cmp.req" en="Required checks" /> </span>
                             {r.required.map((g) => <span key={g} title={r.input.catalog?.[g]?.label ?? GATES[g]?.label} className={`${chip} me-1 ${r.addedByAttributes.includes(g) ? "bg-ember/15 font-semibold" : ""}`}>{r.addedByAttributes.includes(g) ? "+ " : ""}<Gx id={g} /></span>)}</p>
-                          <p><span className="font-mono text-[11px] text-ink-soft uppercase"><T k="ub.cmp.cap2" en="Autonomy cap" /> </span><span className="font-mono text-xs">{r.capped ? <Vd v="GO_SUPERVISED" /> : <T k="ub.none" en="none" />}</span> · <span className="text-ink-soft">{r.input.id === "UC02" ? <TX k="ub.cmp.evS1" en="evidence S1 {step}" v={{ step }} /> : allPass ? <T k="ub.cmp.ev.allpass" en="all checks pass" /> : <T k="ub.cmp.ev.none" en="no evidence yet" />}</span></p>
+                          <p><span className="font-mono text-xs text-ink-soft uppercase"><T k="ub.cmp.cap2" en="Autonomy cap" /> </span><span className="font-mono text-xs">{r.capped ? <Vd v="GO_SUPERVISED" /> : <T k="ub.none" en="none" />}</span> · <span className="text-ink-soft">{r.input.id === "UC02" ? <TX k="ub.cmp.evS1" en="evidence S1 {step}" v={{ step }} /> : allPass ? <T k="ub.cmp.ev.allpass" en="all checks pass" /> : <T k="ub.cmp.ev.none" en="no evidence yet" />}</span></p>
                           {note.length > 0 && <p className="text-ink-soft">{note.map((n, i) => <span key={i}>{i > 0 && <T k="ub.sep" en="; " />}{n}</span>)}.</p>}
                         </div>
                       </details>

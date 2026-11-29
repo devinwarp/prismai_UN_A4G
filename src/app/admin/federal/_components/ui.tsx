@@ -26,7 +26,7 @@ export function GateChip({ gate, status }: { gate: string; status: GateStatus })
   const m = STATUS_META[status];
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] max-w-full flex-wrap"
+      className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-xs max-w-full flex-wrap"
       style={{
         borderColor: `color-mix(in srgb, ${m.color} 50%, transparent)`,
         background: `color-mix(in srgb, ${m.color} 11%, transparent)`,
@@ -47,7 +47,7 @@ export function Section({
     <section aria-labelledby={id ? `${id}-h` : undefined} id={id} className="scroll-mt-6">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-line pb-3">
         <div className="min-w-0">
-          {eyebrow && <p className="font-mono text-[11px] tracking-[0.22em] text-ink-soft uppercase">{eyebrow}</p>}
+          {eyebrow && <p className="font-mono text-xs tracking-[0.22em] text-ink-soft uppercase">{eyebrow}</p>}
           <h2 id={id ? `${id}-h` : undefined} className={`font-display text-2xl font-medium tracking-tight${eyebrow ? " mt-1" : ""}`}>{title}</h2>
         </div>
         {aside}
@@ -78,11 +78,11 @@ export function Field({
 export function DataTableAlt({ caption, head, rows, floating = false }: { caption: string; head: string[]; rows: (string | number)[][]; /** One-screen desktop: the control sits in the corner of its chart cell (which must be `relative`) and the table opens over the page, taking no height. */ floating?: boolean }) {
   return (
     <details className={`mt-3 text-xs text-ink-soft ${floating ? "desk:static desk:mt-0" : ""}`}>
-      <summary className={`w-fit cursor-pointer rounded underline underline-offset-2 ${floating ? "desk:absolute desk:end-0 desk:top-0 desk:text-[11px]" : ""}`}><T k="ua.viewtable" en="View as table" /></summary>
+      <summary className={`w-fit cursor-pointer rounded underline underline-offset-2 ${floating ? "desk:absolute desk:end-0 desk:top-0 desk:text-xs" : ""}`}><T k="ua.viewtable" en="View as table" /></summary>
       <div className={`relative mt-2 overflow-x-auto ${floating ? "desk:absolute desk:end-0 desk:top-6 desk:z-20 desk:mt-0 desk:w-72 desk:rounded-lg desk:border desk:border-line desk:bg-card desk:p-3 desk:shadow-lg" : ""}`}>
         <table className="w-full text-start tabular-nums">
           <caption className="sr-only">{caption}</caption>
-          <thead><tr>{head.map((h) => <th key={h} scope="col" className="py-1 pe-4 font-mono text-[10px] font-normal uppercase">{h}</th>)}</tr></thead>
+          <thead><tr>{head.map((h) => <th key={h} scope="col" className="py-1 pe-4 font-mono text-xs font-normal uppercase">{h}</th>)}</tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={i} className="border-t border-line">

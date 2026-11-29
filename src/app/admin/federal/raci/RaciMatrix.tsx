@@ -54,7 +54,7 @@ export default function RaciMatrix({ useCaseId }: { useCaseId: string }) {
       <div className="overflow-x-auto rounded-2xl border border-line bg-card">
         <table className="w-full min-w-[40rem] text-sm">
           <caption className="sr-only">{tr(lang, "rc.cap", "RACI of the use case: steps by people")}</caption>
-          <thead className="font-mono text-[11px] tracking-wide text-ink-soft uppercase">
+          <thead className="font-mono text-xs tracking-wide text-ink-soft uppercase">
             <tr>
               <th scope="col" className="px-3 py-3 text-start font-normal">{tr(lang, "ib.raci.step", "Step")}</th>
               {data.columns.map((c) => (
@@ -78,7 +78,7 @@ export default function RaciMatrix({ useCaseId }: { useCaseId: string }) {
                     <td key={c.id} className="px-3 py-3">
                       <span className="inline-flex items-baseline gap-1.5">
                         <span className={`font-mono text-base ${cell.override ? "font-semibold text-lit-deep" : ""}`} title={cell.effective ? tr(lang, `ib.${cell.effective}`, LETTER_EN[cell.effective]) : ""}>{cell.effective ?? "–"}</span>
-                        {cell.override && <span className="text-[11px] text-ink-soft">{tr(lang, "rc.over", "changed")}{cell.default ? ` (${cell.default})` : ""}</span>}
+                        {cell.override && <span className="text-xs text-ink-soft">{tr(lang, "rc.over", "changed")}{cell.default ? ` (${cell.default})` : ""}</span>}
                       </span>
                       {data.mayEdit && (
                         <>

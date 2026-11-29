@@ -520,3 +520,8 @@ test("the country routes are admin-only, and the screen's new strings have Arabi
   const ui = readFileSync("src/app/admin/federal/country/CountryManage.tsx", "utf8");
   for (const k of new Set([...ui.matchAll(/"(cn\.m\.[\w.]+)"/g)].map((m) => m[1]))) assert.ok(AR[k], `no Arabic for ${k}`);
 });
+
+test("after a switch the dashboard drops ?country= from the address, which would otherwise keep showing the country just left", () => {
+  const tools = readFileSync("src/app/admin/HeaderTools.tsx", "utf8");
+  assert.match(tools, /new URLSearchParams\(window\.location\.search\)\.has\("country"\)\) router\.push\("\/admin\/federal"\)/);
+});

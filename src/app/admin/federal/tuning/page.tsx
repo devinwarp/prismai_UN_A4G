@@ -33,7 +33,7 @@ export default async function TuningPage({ searchParams }: { searchParams: Promi
       description={state && <T k="tn.eyebrow" en="SOP-LIC-014 (synthetic)" />}>
       {state ? <TuningBoard key={country.id} state={state} profiles={profiles} canEdit={canEdit} /> : (
         <WorkspacePane id="tuning-unavailable" title={<T k="workspace.tuning" en="Agent tuning" />}>
-          <p className="text-sm text-ink-soft"><T k="tn.country.empty" en="No demo agent is available to tune in this country." /></p>
+          <p className="text-sm text-ink-soft"><T k="tn.country.empty" en="No demo agent is available to tune in this country." />{" "}<a href="/admin/federal/tuning?country=UAE" className="font-medium text-ink underline underline-offset-4"><T k="empty.uae" en="See the UAE demonstration" /></a></p>
         </WorkspacePane>
       )}
       <SijilDemo canRun={canEdit} />

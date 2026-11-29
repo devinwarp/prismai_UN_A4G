@@ -91,7 +91,7 @@ export default function JourneyBar({ base, journey }: { base: string; journey: J
         <ol className="mt-2 grid gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-[2fr_2fr_3fr_1fr_1fr]">
           {GROUPS.map((g) => (
             <li key={g}>
-              <p className="border-b border-line pb-1 font-mono text-[11px] tracking-wide text-ink-soft uppercase">{tr(lang, `jb.group.${g}`, GROUP_EN[g])}</p>
+              <p className="border-b border-line pb-1 font-mono text-xs tracking-wide text-ink-soft uppercase">{tr(lang, `jb.group.${g}`, GROUP_EN[g])}</p>
               <ol className="mt-1 grid gap-0.5">
                 {journey.stages.filter((s) => s.group === g).map((s) => <Node key={s.id} s={s} lang={lang} href={stageHref(base, s.id)} selected={s.id === sel} />)}
               </ol>
