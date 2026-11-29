@@ -9,6 +9,7 @@ import { btnGhost, btnPrimary, field } from "../_components/ui";
 import { Ct, En, Ltr } from "../_components/b-bits";
 import { countryHref, regionalCurrency } from "@/lib/un/country-context";
 import { CountryManage, type ManagedCountry } from "./CountryManage";
+import { OnboardCompany } from "./OnboardCompany";
 
 interface Stage { stage: string; ms: number; detail: string }
 interface Props {
@@ -117,6 +118,10 @@ export function CountryPanel({ canEdit, active, selected, countries, countryOpti
         </div>
         <button type="button" className={`${btnPrimary} mt-3`} disabled={!!busy || !nc.id || !(nc.currency || regionalCurrency(nc.id))} onClick={() => void call("add_country", nc)}>{tr(lang, "cn.new.btn", "Create the country")}</button>
       </div>
+
+      {countries.filter((c) => c.id === selected && c.ready && !c.hidden && c.id !== "UAE").map((c) => (
+        <OnboardCompany key={c.id} country={c.id} countryName={c.name} busy={!!busy} onboard={(body) => void call("onboard", body, true)} />
+      ))}
 
       <CountryManage countries={countries} active={active} rulesets={rulesets} busy={!!busy} call={async (a, b, s) => { await call(a, b, s); return okRef.current; }} error={error} />
 

@@ -432,6 +432,9 @@ export async function onboardCompany(d: Deps, actor: string, b: OnboardIn, onSta
   if (BUILTIN_COMPANIES.some((x) => x.id === id)) return fail(400, "That name is taken by the built-in company.");
   if (!state.companies[id] && Object.keys(state.companies).length >= MAX_COMPANIES) return fail(400, `At most ${MAX_COMPANIES} companies in the demo; reset to start again.`);
 
+  // a name that already belongs to an organisation of another country would move all of that organisation's use cases
+  if (!state.companies[id] && (state.entityCountries[name] ?? country) !== country) return fail(409, `${name} is already registered in another country.`);
+
   const timings: Timing[] = [];
   const step = (stage: string, t0: number, detail: string) => { const t = { stage, ms: Math.round(d.clock() - t0), detail }; timings.push(t); onStage?.(t); };
 
@@ -459,7 +462,7 @@ export async function onboardCompany(d: Deps, actor: string, b: OnboardIn, onSta
 
   t = d.clock();
   const vecs = d.embed ? await d.embed(chunks.map((x) => x.text)) : null;
-  step("vectors", t, vecs ? `${vecs.length} vectors (local nomic-embed-text-v1.5, no API key)` : "skipped: the local embedder is not available here; retrieval is BM25 only");
+  step("vectors", t, vecs ? `${vecs.length} vectors (local nomic-embed-text-v1.5, no API key)` : "skipped: the local embedder did not finish or is not available; retrieval is BM25 only");
 
   t = d.clock();
   const made = toUseCase(analysis, { title: title.slice(0, 120), metadata: { entity: name, entity_sector: "Public services" } });
@@ -484,7 +487,10 @@ export async function onboardCompany(d: Deps, actor: string, b: OnboardIn, onSta
   if (isFail(run)) return run;
   step("run the use case", t, `${run.steps.length} steps, verdict ${run.final}, ${run.cited.length} sources cited`);
   rec.total_ms = Math.round(d.clock() - T0);
-  const w = await commit(d, entries, [{ kind: "company_onboarded", payload: { company: rec } }, { kind: "run", payload: { result: run } }], actor);
+  // the country link goes in the same write: without it the organisation counts on the default country's (UAE) dashboard
+  const from = entityCountryOf(state, name);
+  const link = from === country ? [] : [{ kind: "entity_country" as const, payload: { entity: name, country, from } }];
+  const w = await commit(d, entries, [{ kind: "company_onboarded", payload: { company: rec } }, { kind: "run", payload: { result: run } }, ...link], actor);
   if (isFail(w)) return w;
   return { ok: true, company: rec, run, timings, total_ms: rec.total_ms };
 }

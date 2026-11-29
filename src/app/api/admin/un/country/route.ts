@@ -4,6 +4,9 @@ import { addCountry, addPolicy, addPolicyDocs, linkEntity, onboardCompany, recor
 import { appCountryDeps } from "@/lib/un/country-app";
 import type { Timing } from "@/lib/un/country";
 import { knownCountries } from "@/lib/un/country-context";
+import { attachOnboardedSop } from "@/lib/un/onboard-attach";
+
+export const maxDuration = 300;
 
 /** POST { action: "update_country", country, name?, ruleset?, hidden? } | { action: "set_target", country, target_percent?, deadline?, counting_verdicts?, name?, jurisdiction?, source_url? }
  * | { action: "switch", country, company? } | { action: "add_policy", country } | { action: "onboard", name?, country?, sample? | sop_text?, title? }
@@ -31,7 +34,13 @@ export async function POST(request: Request) {
       case "set_target": return setCountryTarget(d, actor, str("country"), b);
       case "link_entity": return linkEntity(d, actor, b.entity, b.country);
       case "add_policy_docs": return addPolicyDocs(d, actor, str("country"), Array.isArray(b.docs) ? (b.docs as never[]) : [], onStage, b.setup_only === true);
-      case "onboard": return onboardCompany(d, actor, b, onStage);
+      case "onboard": return onboardCompany(d, actor, b, onStage).then(async (out) => {
+        if (!out.ok) return out;
+        const text = (str("sample") ? d.sample(str("sample")) : null) ?? str("sop_text");
+        const stage = await attachOnboardedSop({ orgId: who.org_id!, userId: who.id, actor, extId: out.company.ext_id, title: out.company.sop.title, text });
+        onStage?.(stage);
+        return { ...out, timings: [...out.timings, stage] };
+      });
       case "run": return recordRun(d, actor, str("company") || "marsa", str("country"));
       case "reset": return resetDemo(d, actor, who.org_id!);
       default: return Promise.resolve<Fail>({ ok: false, status: 400, error: "Unknown action" });
