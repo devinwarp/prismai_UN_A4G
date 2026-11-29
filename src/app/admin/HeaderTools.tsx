@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { tr } from "@/lib/un/i18n/dict";
+import { createPortal } from "react-dom";
+import { DIR, tr } from "@/lib/un/i18n/dict";
 import { useStoredLang } from "@/app/admin/federal/_components/JourneyBar";
 
 interface Info { active: string; countries: { id: string; name: string; ready: boolean; onDemand: boolean }[]; canSwitch: boolean; canBrowse: boolean; canViewPeople: boolean }
@@ -102,18 +103,20 @@ export default function HeaderTools({ country = false, previewCountry }: { /** S
         </button>
       )}
       {country && switching && (
-        <span role="status" data-testid="switching" className="flex items-center gap-1.5 text-xs font-medium text-ink">
+        <span aria-hidden data-testid="switching" className="flex items-center gap-1.5 text-xs font-medium text-ink">
           <span aria-hidden className="h-3 w-3 rounded-full border-2 border-line border-t-lit motion-safe:animate-spin" />
           {tr(lang, "hdr.switching", "Switching…")}
         </span>
       )}
-      {country && switching && (
-        <div role="status" aria-live="polite" className="fixed inset-0 z-50 flex items-center justify-center bg-paper/70 backdrop-blur-sm">
+      {/* in the body, not here: the header's backdrop blur makes it the frame for anything `fixed`, which kept the sign inside the bar */}
+      {country && switching && createPortal(
+        <div role="status" aria-live="polite" data-testid="switching-sign" dir={DIR[lang]} className="fixed inset-0 z-50 flex items-center justify-center bg-paper/70 backdrop-blur-sm">
           <div className="flex items-center gap-3 rounded-2xl border border-line bg-paper px-6 py-4 shadow-lg">
             <span aria-hidden className="h-5 w-5 rounded-full border-2 border-line border-t-lit motion-safe:animate-spin" />
             <span className="text-sm font-medium text-ink">{tr(lang, "hdr.switching", "Switching…")}</span>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
       {country && note && !error && !switching && <span role="status" className="hidden max-w-56 truncate text-xs text-ink-soft md:inline" title={note}>{note}</span>}
       {country && error && <span role="alert" className="max-w-48 truncate text-xs text-[color:var(--color-v-nogo)]" title={error}>{error}</span>}

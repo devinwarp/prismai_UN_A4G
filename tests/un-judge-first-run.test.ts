@@ -52,3 +52,10 @@ test("a country switch says it is switching until the new page is on screen", ()
   assert.match(src, /useTransition\(\)/);
   assert.match(src, /hdr\.switching/);
 });
+
+test("the centred switching sign is drawn outside the header, whose blur would otherwise keep it inside the bar", () => {
+  const src = read("src/app/admin/HeaderTools.tsx");
+  assert.match(src, /createPortal\(/);
+  assert.match(src, /document\.body/);
+  assert.equal(src.match(/role="status"[^>]*>\s*\n[^\n]*\n\s*\{tr\(lang, "hdr\.switching"/g), null, "only the centred sign announces the switch");
+});
