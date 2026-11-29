@@ -523,5 +523,6 @@ test("the country routes are admin-only, and the screen's new strings have Arabi
 
 test("after a switch the dashboard drops ?country= from the address, which would otherwise keep showing the country just left", () => {
   const tools = readFileSync("src/app/admin/HeaderTools.tsx", "utf8");
-  assert.match(tools, /new URLSearchParams\(window\.location\.search\)\.has\("country"\)\) router\.push\("\/admin\/federal"\)/);
+  assert.match(tools, /new URLSearchParams\(window\.location\.search\)\.has\("country"\)\) go\("\/admin\/federal"\)/);
+  assert.match(tools, /const go = \(href: string\) => startTransition\(\(\) => router\.push\(href\)\);/);
 });

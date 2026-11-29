@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { tr } from "@/lib/un/i18n/dict";
 import { useStoredLang } from "@/app/admin/federal/_components/JourneyBar";
 
@@ -21,6 +21,10 @@ export default function HeaderTools({ country = false, previewCountry }: { /** S
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const busyRef = useRef(false);
+  // The next country's page can take many seconds, and the old one stays on screen meanwhile: `loading` lasts until the new one has arrived.
+  const [loading, startTransition] = useTransition();
+  const [target, setTarget] = useState<string | null>(null);
+  const go = (href: string) => startTransition(() => router.push(href));
   useEffect(() => {
     let live = true;
     fetch("/api/admin/un/country/summary").then((r) => (r.ok ? r.json() : null)).then((d) => { if (live && d && Array.isArray(d.countries)) setInfo(d as Info); }).catch(() => {});
@@ -31,7 +35,7 @@ export default function HeaderTools({ country = false, previewCountry }: { /** S
 
   async function rerun() {
     if (busyRef.current || !info || previewCountry) return;
-    busyRef.current = true; setBusy(true); setError(null); setNote(null);
+    busyRef.current = true; setBusy(true); setTarget(null); setError(null); setNote(null);
     try {
       const res = await fetch("/api/admin/un/country", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "run", company: "marsa", country: info.active }) });
       const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
@@ -43,15 +47,16 @@ export default function HeaderTools({ country = false, previewCountry }: { /** S
 
   async function change(country: string) {
     if (busyRef.current || !info || country === (previewCountry ?? info.active)) return;
-    const target = info.countries.find((c) => c.id === country);
-    if (!target || !info.canBrowse) return;
+    const chosen = info.countries.find((c) => c.id === country);
+    if (!chosen || !info.canBrowse) return;
+    setTarget(country);
     if (!info.canSwitch) {
-      router.push(`/admin/federal?country=${encodeURIComponent(country)}`);
+      go(`/admin/federal?country=${encodeURIComponent(country)}`);
       return;
     }
-    if (!target.ready || country === info.active) {
+    if (!chosen.ready || country === info.active) {
       setError(null); setNote(null);
-      router.push(target.ready ? "/admin/federal" : `/admin/federal?country=${encodeURIComponent(country)}`);
+      go(chosen.ready ? "/admin/federal" : `/admin/federal?country=${encodeURIComponent(country)}`);
       return;
     }
     busyRef.current = true; setBusy(true); setError(null); setNote(null);
@@ -62,8 +67,8 @@ export default function HeaderTools({ country = false, previewCountry }: { /** S
       else {
         setInfo({ ...info, active: country });
         // ?country= in the address asks the page for that country: refreshing it would keep showing the country just left
-        if (previewCountry || new URLSearchParams(window.location.search).has("country")) router.push("/admin/federal");
-        else router.refresh();
+        if (previewCountry || new URLSearchParams(window.location.search).has("country")) go("/admin/federal");
+        else startTransition(() => router.refresh());
         // the switch re-runs the process only when there was no stored result or its inputs changed: say which happened
         setNote(out.reran ? tr(lang, "hdr.reran", "Run again under this country's rules") : tr(lang, "hdr.reused", "Rules unchanged: stored result shown"));
         setTimeout(() => setNote(null), 6000);
@@ -73,6 +78,8 @@ export default function HeaderTools({ country = false, previewCountry }: { /** S
   }
 
   const label = tr(lang, "hdr.country", "Country");
+  // true from the pick until the new page shows: the admin's save (busy, with a country picked) and then the page itself
+  const switching = loading || (busy && target !== null);
   const people = tr(lang, "go.people", "People and roles");
   return (
     <div data-tour={country ? "header" : undefined} className="relative flex items-center gap-2">
@@ -80,8 +87,9 @@ export default function HeaderTools({ country = false, previewCountry }: { /** S
         <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.8 4 5.8 4 9s-1.4 6.2-4 9c-2.6-2.8-4-5.8-4-9s1.4-6.2 4-9z" /></svg>
         <span className="sr-only">{label}</span>
         <select
-          value={previewCountry ?? info.active}
-          disabled={!info.canBrowse || busy}
+          value={(switching && target) || (previewCountry ?? info.active)}
+          disabled={!info.canBrowse || busy || loading}
+          aria-busy={switching}
           onChange={(e) => void change(e.target.value)}
           className="max-w-36 rounded-md border border-line bg-paper px-1.5 py-1 text-[13px] text-ink disabled:opacity-70 sm:text-sm"
         >
@@ -93,7 +101,21 @@ export default function HeaderTools({ country = false, previewCountry }: { /** S
           <svg aria-hidden viewBox="0 0 24 24" className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7" /><path d="M20 4v4.5h-4.5" /></svg>
         </button>
       )}
-      {country && note && !error && <span role="status" className="hidden max-w-56 truncate text-xs text-ink-soft md:inline" title={note}>{note}</span>}
+      {country && switching && (
+        <span role="status" data-testid="switching" className="flex items-center gap-1.5 text-xs font-medium text-ink">
+          <span aria-hidden className="h-3 w-3 rounded-full border-2 border-line border-t-lit motion-safe:animate-spin" />
+          {tr(lang, "hdr.switching", "Switching…")}
+        </span>
+      )}
+      {country && switching && (
+        <div role="status" aria-live="polite" className="fixed inset-0 z-50 flex items-center justify-center bg-paper/70 backdrop-blur-sm">
+          <div className="flex items-center gap-3 rounded-2xl border border-line bg-paper px-6 py-4 shadow-lg">
+            <span aria-hidden className="h-5 w-5 rounded-full border-2 border-line border-t-lit motion-safe:animate-spin" />
+            <span className="text-sm font-medium text-ink">{tr(lang, "hdr.switching", "Switching…")}</span>
+          </div>
+        </div>
+      )}
+      {country && note && !error && !switching && <span role="status" className="hidden max-w-56 truncate text-xs text-ink-soft md:inline" title={note}>{note}</span>}
       {country && error && <span role="alert" className="max-w-48 truncate text-xs text-[color:var(--color-v-nogo)]" title={error}>{error}</span>}
       {inbox !== null && (
         <Link href="/admin/federal/inbox" aria-label={inbox > 0 ? tr(lang, "ib.bell.n", "Inbox: {n} need you").replace("{n}", String(inbox)) : tr(lang, "ib.bell", "Inbox")} title={tr(lang, "ib.bell", "Inbox")} className="relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-line text-ink-soft hover:text-ink">
