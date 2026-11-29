@@ -44,3 +44,11 @@ test("a read-only visitor is offered views, not fixes, and cannot press the inbo
 test("the dashboard treats a country as a preview against where this person starts, so the header switch shows what is on screen", () => {
   assert.match(read("src/app/admin/federal/page.tsx"), /const preview = cs && active\.id !== \(home \?\? cs\.active\.country\)/);
 });
+
+test("a country switch says it is switching until the new page is on screen", () => {
+  const src = read("src/app/admin/HeaderTools.tsx");
+  // every navigation the switch makes is inside the transition, so its pending flag lasts until the page has arrived
+  assert.doesNotMatch(src.slice(src.indexOf("async function change")), /(?<!go\()\brouter\.push\(/);
+  assert.match(src, /useTransition\(\)/);
+  assert.match(src, /hdr\.switching/);
+});
