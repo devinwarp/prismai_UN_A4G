@@ -91,6 +91,31 @@ test("entity registration needs country rules and country-specific policy source
   assert.equal(await A.entityRegistrationReady(d, (await A.loadState(d)).state, countryOf("EU")!), true);
 });
 
+test("onboarding records the company's country in the same write, so it never counts on the UAE dashboard", async () => {
+  const store = memoryStore();
+  const { d } = mk(store);
+  const on = await A.onboardCompany(d, "admin", { sample: "sg-mbla", country: "SG" });
+  assert.ok(on.ok);
+  if (!on.ok) return;
+  assert.equal(entityCountryOf((await A.loadState(d)).state, on.company.name), "SG");
+  assert.deepEqual((await A.loadState(d)).entries.map((e) => e.kind), ["company_onboarded", "run", "entity_country"]);
+  assert.ok((await A.onboardCompany(d, "admin", { sample: "sg-mbla", country: "SG" })).ok, "onboarding again works and records no second link");
+  assert.equal((await A.loadState(d)).entries.filter((e) => e.kind === "entity_country").length, 1);
+});
+
+test("onboarding refuses a name that belongs to an organisation of another country", async () => {
+  const { d } = mk(memoryStore());
+  d.registeredEntityCountries = async () => ({ "Test Agency (synthetic)": "UAE" });
+  const on = await A.onboardCompany(d, "admin", { name: "Test Agency", sample: "sg-mbla", country: "SG" });
+  assert.ok(!on.ok && on.status === 409);
+  assert.equal((await A.loadState(d)).entries.length, 0);
+});
+
+test("the app gives the embedding model as long for a company or policy build as for a use case's SOP", () => {
+  assert.match(readFileSync("src/lib/un/country-app.ts", "utf8"), /embedDocuments\(texts, 120_000\)/);
+  assert.match(readFileSync("src/app/api/admin/un/country/route.ts", "utf8"), /export const maxDuration = 300;/);
+});
+
 test("a registration's country is the initial link and later moves take precedence", async () => {
   const { d } = mk(memoryStore());
   d.registeredEntityCountries = async () => ({ "Test Agency": "SG" });
@@ -270,7 +295,7 @@ test("the route is admin-only and every dictionary key the screen uses has a dra
   assert.ok(route.indexOf("requireAdmin") < route.indexOf("appCountryDeps"));
   assert.doesNotMatch(route, /export async function (GET|PUT|DELETE|PATCH)/);
   assert.ok(existsSync("supabase/un-country.sql") && /create table if not exists public\.un_country_log/.test(readFileSync("supabase/un-country.sql", "utf8")));
-  const ui = readFileSync("src/app/admin/federal/country/page.tsx", "utf8") + readFileSync("src/app/admin/federal/country/CountryPanel.tsx", "utf8");
+  const ui = readFileSync("src/app/admin/federal/country/page.tsx", "utf8") + readFileSync("src/app/admin/federal/country/CountryPanel.tsx", "utf8") + readFileSync("src/app/admin/federal/country/OnboardCompany.tsx", "utf8");
   const keys = [...ui.matchAll(/\bk="(cn\.[\w.]+)"|"(cn\.[\w.]+)"/g)].map((m) => m[1] ?? m[2]);
   assert.ok(keys.length > 15);
   for (const k of new Set(keys)) assert.ok(AR[k], `no Arabic for ${k}`);
