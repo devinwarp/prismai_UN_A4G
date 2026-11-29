@@ -138,18 +138,18 @@ function Card({ item, act, onMsg, waiting, next }: { item: InboxItem; act: (a: s
   );
 }
 
-function Section({ id, title, items, act, onMsg, waiting, next, extra }: { id: string; title: string; items: InboxItem[]; act: (a: string, id: string, extra?: Record<string, unknown>) => Promise<void>; onMsg: (m: string) => void; waiting?: Record<string, Waiting[]>; next?: Record<string, NextWith>; extra?: React.ReactNode }) {
+function Section({ id, title, empty, items, act, onMsg, waiting, next, extra }: { empty?: string; id: string; title: string; items: InboxItem[]; act: (a: string, id: string, extra?: Record<string, unknown>) => Promise<void>; onMsg: (m: string) => void; waiting?: Record<string, Waiting[]>; next?: Record<string, NextWith>; extra?: React.ReactNode }) {
   const lang = useLang();
   return (
     <section aria-labelledby={id} className="rounded-2xl border border-line bg-card p-5">
       <h2 id={id} className="font-display text-xl font-medium">{title} <span className="font-mono text-sm text-ink-soft">({items.length})</span></h2>
       {items.length > 1 && extra}
-      {items.length === 0 ? <p className="mt-2 text-sm text-ink-soft">{tr(lang, "ib.empty", "Nothing here.")}</p> : <ul className="mt-3">{items.map((i) => <Card key={i.id} item={i} act={act} onMsg={onMsg} waiting={waiting?.[i.id]} next={next?.[i.id]} />)}</ul>}
+      {items.length === 0 ? <p className="mt-2 text-sm text-ink-soft">{empty ?? tr(lang, "ib.empty", "Nothing here.")}</p> : <ul className="mt-3">{items.map((i) => <Card key={i.id} item={i} act={act} onMsg={onMsg} waiting={waiting?.[i.id]} next={next?.[i.id]} />)}</ul>}
     </section>
   );
 }
 
-export default function InboxView() {
+export default function InboxView({ readOnly = false }: { readOnly?: boolean }) {
   const lang = useLang();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -191,10 +191,10 @@ export default function InboxView() {
       {msg && <p role="status" className="rounded-lg border border-lit/40 bg-lit-soft px-3 py-2 text-sm whitespace-pre-line text-lit-deep">{msg}</p>}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="space-y-5">
-          <Section id="ib-todo" title={tr(lang, "ib.todo", "To do")} items={by("action")} act={act} onMsg={onMsg} />
-          <Section id="ib-decisions" title={tr(lang, "ib.decisions", "Decisions for you")} items={by("approval")} act={act} onMsg={onMsg} />
-          <Section id="ib-consult" title={tr(lang, "ib.consult", "Your input is asked")} items={by("consult")} act={act} onMsg={onMsg} />
-          <Section id="ib-info" title={tr(lang, "ib.info", "For your information")} items={by("inform")} act={act} onMsg={onMsg} waiting={data.waiting} next={data.next} extra={<div className="mt-2 flex flex-wrap gap-3"><button type="button" className={btn} onClick={() => void act("dismiss_all", "")}>{tr(lang, "ib.dismissall", "Put all away")}</button><p className="self-center text-xs text-ink-soft">{tr(lang, "ib.archive.note", "Put away is an archive: nothing is deleted. Information is also put away after 14 days.")}</p></div>} />
+          <Section id="ib-todo" empty={tr(lang, "ib.empty.todo", "Work that waits for you appears here.")} title={tr(lang, "ib.todo", "To do")} items={by("action")} act={act} onMsg={onMsg} />
+          <Section id="ib-decisions" empty={tr(lang, "ib.empty.decisions", "Approvals and signatures that only a person can give appear here.")} title={tr(lang, "ib.decisions", "Decisions for you")} items={by("approval")} act={act} onMsg={onMsg} />
+          <Section id="ib-consult" empty={tr(lang, "ib.empty.consult", "Questions from colleagues that need your answer appear here.")} title={tr(lang, "ib.consult", "Your input is asked")} items={by("consult")} act={act} onMsg={onMsg} />
+          <Section id="ib-info" empty={tr(lang, "ib.empty.info", "Updates you only need to read appear here.")} title={tr(lang, "ib.info", "For your information")} items={by("inform")} act={act} onMsg={onMsg} waiting={data.waiting} next={data.next} extra={<div className="mt-2 flex flex-wrap gap-3"><button type="button" className={btn} onClick={() => void act("dismiss_all", "")}>{tr(lang, "ib.dismissall", "Put all away")}</button><p className="self-center text-xs text-ink-soft">{tr(lang, "ib.archive.note", "Put away is an archive: nothing is deleted. Information is also put away after 14 days.")}</p></div>} />
           {closed.length > 0 && (
             <details className="rounded-2xl border border-line bg-card p-5">
               <summary className="cursor-pointer font-display text-xl font-medium">{tr(lang, "ib.archive", "Archive")} <span className="font-mono text-sm text-ink-soft">({closed.length})</span></summary>
@@ -216,11 +216,12 @@ export default function InboxView() {
           <section aria-labelledby="ib-agent" className="rounded-2xl border border-line bg-card p-5">
             <h2 id="ib-agent" className="font-display flex items-center gap-2 text-xl font-medium"><WorkIcon kind={data.settings.enabled ? "agent_progress" : "human"} compact />{tr(lang, "ib.agent", "Your agent")}</h2>
             <p className="mt-2 text-sm text-ink-soft">{data.settings.enabled ? tr(lang, "ib.agent.on", "Your agent works your items.") : tr(lang, "ib.agent.off", "Your agent is off: everything is yours.")}</p>
-            <button type="button" role="switch" aria-checked={data.settings.enabled} className={`${btn} mt-3`} onClick={() => void saveAgent({ enabled: !data.settings.enabled })}>{data.settings.enabled ? "On" : "Off"}</button>
+            {readOnly && <p className="mt-2 text-sm font-medium">{tr(lang, "ib.agent.readonly", "You are viewing only, so these settings cannot be changed.")}</p>}
+            <button type="button" role="switch" aria-checked={data.settings.enabled} disabled={readOnly} className={`${btn} mt-3`} onClick={() => void saveAgent({ enabled: !data.settings.enabled })}>{data.settings.enabled ? "On" : "Off"}</button>
             <label className="mt-4 block text-xs font-medium" htmlFor="ib-cap">{tr(lang, "ib.agent.cap", "Daily limit on its actions")}</label>
             <div className="mt-1 flex gap-2">
-              <input id="ib-cap" inputMode="numeric" className={`${field} mt-0 w-24`} value={cap} onChange={(e) => setCap(e.target.value)} />
-              <button type="button" className={btn} onClick={() => void saveAgent({ daily_cap: Number(cap) })}>{tr(lang, "ib.agent.save", "Save")}</button>
+              <input id="ib-cap" disabled={readOnly} inputMode="numeric" className={`${field} mt-0 w-24`} value={cap} onChange={(e) => setCap(e.target.value)} />
+              <button type="button" className={btn} disabled={readOnly} onClick={() => void saveAgent({ daily_cap: Number(cap) })}>{tr(lang, "ib.agent.save", "Save")}</button>
             </div>
             <p className="mt-3 text-xs text-ink-soft">{tr(lang, "ib.agent.never", "An agent never takes a decision: no approval, no signature, no deployment, no account.")}</p>
           </section>
@@ -243,7 +244,7 @@ export default function InboxView() {
         <p className="mt-2 text-sm"><Link href="/admin/federal/raci" className="underline underline-offset-4">{tr(lang, "rc.edit", "See and change it for one use case")}</Link></p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[34rem] text-sm">
-            <thead className="text-start font-mono text-[11px] tracking-wide text-ink-soft uppercase"><tr><th scope="col" className="py-2 text-start font-normal">{tr(lang, "ib.raci.step", "Step")}</th>{POSITIONS.map((p) => <th key={p} scope="col" className="px-2 py-2 text-center font-normal">{tr(lang, `ib.pos.${p}`, p.replace("_", " "))}</th>)}</tr></thead>
+            <thead className="text-start font-mono text-xs tracking-wide text-ink-soft uppercase"><tr><th scope="col" className="py-2 text-start font-normal">{tr(lang, "ib.raci.step", "Step")}</th>{POSITIONS.map((p) => <th key={p} scope="col" className="px-2 py-2 text-center font-normal">{tr(lang, `ib.pos.${p}`, p.replace("_", " "))}</th>)}</tr></thead>
             <tbody>{STEPS.map((s) => <tr key={s} className="border-t border-line"><th scope="row" className="py-2 text-start font-normal">{STEP_LABELS[s]}</th>{POSITIONS.map((p) => <td key={p} className="px-2 py-2 text-center font-mono">{DEFAULT_RACI[s][p] ?? "–"}</td>)}</tr>)}</tbody>
           </table>
         </div>

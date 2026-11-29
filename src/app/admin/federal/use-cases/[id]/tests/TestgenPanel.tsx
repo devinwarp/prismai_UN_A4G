@@ -89,13 +89,13 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
         {newestFirst.map(({ case: c, status: st, reject_reason, generated_at }) => (
           <li key={c.id} className="rounded-xl border border-line p-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-sm font-medium">{c.title}{c.repaired && <span className="ms-2 rounded border border-line px-1.5 py-0.5 text-[11px] font-normal">{tr(lang, "tg.repaired", "repaired")}</span>}</p>
-              <p className="font-mono text-[11px] text-ink-soft">{c.id} · {c.family} · {tr(lang, "tg.conf", "confidence")} {c.confidence}</p>
+              <p className="text-sm font-medium">{c.title}{c.repaired && <span className="ms-2 rounded border border-line px-1.5 py-0.5 text-xs font-normal">{tr(lang, "tg.repaired", "repaired")}</span>}</p>
+              <p className="font-mono text-xs text-ink-soft">{c.id} · {c.family} · {tr(lang, "tg.conf", "confidence")} {c.confidence}</p>
             </div>
             <p className="mt-1 text-xs text-ink-soft" data-testid="tg-created">
               {tr(lang, "tg.created", "Created")} <time dateTime={generated_at} dir="ltr">{when(generated_at)}</time> {tr(lang, "tg.gst", "Gulf time")}
               {" · "}{tr(lang, "tg.fortask", "Task")} <span dir="ltr">{c.input.task}</span>
-              {generated_at === last?.at && <span className="ms-2 rounded border border-line px-1.5 py-0.5 text-[11px] font-medium">{tr(lang, "tg.latest", "From the latest run")}</span>}
+              {generated_at === last?.at && <span className="ms-2 rounded border border-line px-1.5 py-0.5 text-xs font-medium">{tr(lang, "tg.latest", "From the latest run")}</span>}
             </p>
             <p className="mt-1 text-sm">{tr(lang, "tg.expect", "Expected")}: {c.expect.summary}</p>
             {c.input.kind === "sop" && <p className="mt-1 whitespace-pre-wrap break-words text-sm"><span className="font-medium">Test input </span>{c.input.request}</p>}

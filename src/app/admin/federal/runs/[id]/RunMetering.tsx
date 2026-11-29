@@ -12,7 +12,7 @@ export default function RunMetering({ metering: m }: { metering?: Metering }) {
   const unknown = m.calls_without_usage > 0;
   return (
     <section aria-labelledby="meter-h" className={card}>
-      <h2 id="meter-h" className="font-mono text-[11px] tracking-[0.22em] text-ink-soft uppercase"><T k="meter.title" en="Run metering" /></h2>
+      <h2 id="meter-h" className="font-mono text-xs tracking-[0.22em] text-ink-soft uppercase"><T k="meter.title" en="Run metering" /></h2>
       <dl className="mt-3 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
         <div><dt className="text-ink-soft"><T k="meter.tokens" en="Tokens (measured)" /></dt><dd className="font-mono">{m.llm_calls === 0 ? tr(lang, "uc.meter.none", "none: deterministic") : tr(lang, "uc.meter.tok_fmt", "{t} ({i} in, {o} out)").replace("{t}", String(totalTokens(m))).replace("{i}", String(m.prompt_tokens)).replace("{o}", String(m.completion_tokens))}</dd></div>
         <div><dt className="text-ink-soft"><T k="uc.meter.calls" en="Model calls" /></dt><dd className="font-mono">{m.llm_calls}{unknown ? tr(lang, "uc.meter.nousage", ", {n} without usage data").replace("{n}", String(m.calls_without_usage)) : ""}</dd></div>

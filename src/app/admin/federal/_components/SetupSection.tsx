@@ -42,7 +42,7 @@ export function SetupBar({ progress, counts, hrefFor = (id) => `#step-${id}`, de
               <span className={`mt-0.5 flex items-center gap-1.5 text-xs ${tone(s.state)}`}>
                 <StateIcon state={s.state} />
                 <span className={s.state === "current" ? "font-medium" : ""}>{STATE_WORD[s.state]}</span>
-                {counts[s.id] && s.state !== "locked" && <span className="font-mono text-[11px] text-ink-soft">· {counts[s.id]}</span>}
+                {counts[s.id] && s.state !== "locked" && <span className="font-mono text-xs text-ink-soft">· {counts[s.id]}</span>}
               </span>
             </a>
           </li>

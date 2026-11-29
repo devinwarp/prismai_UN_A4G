@@ -48,7 +48,7 @@ export default async function EvalsOverview() {
               const al = latest ? alignment(latest.summary) : null;
               return (
                 <article key={u.id} className={card} aria-label={u.title}>
-                  <p className="font-mono text-[11px] tracking-wide text-ink-soft uppercase"><Ltr>{u.ext_id}</Ltr> · <En>{u.entity}</En></p>
+                  <p className="font-mono text-xs tracking-wide text-ink-soft uppercase"><Ltr>{u.ext_id}</Ltr> · <En>{u.entity}</En></p>
                   <h2 className="mt-1 text-lg font-semibold">{u.title}</h2>
                   <div className="mt-2"><JourneyLine journey={journeys.get(u.id)!} /></div>
                   {!latest || !al ? (

@@ -23,7 +23,7 @@ import { Flag, Ltr, Role, Rs } from "../_components/b-bits";
 export const metadata: Metadata = { title: "Gates and rule sets", robots: { index: false, follow: false } };
 
 const DUBAI = { timeZone: "Asia/Dubai" } as const;
-const chip = "inline-flex items-center rounded-md bg-paper-deep px-1.5 py-0.5 font-mono text-[11px]";
+const chip = "inline-flex items-center rounded-md bg-paper-deep px-1.5 py-0.5 font-mono text-xs";
 const KIND_EN = { gate_added: "Gate added", gate_changed: "Gate changed", use_case_gate: "Gate added to a use case", waiver: "Waiver", rerun: "Verdicts re-run" } as const;
 
 export default async function GatesPage({ searchParams }: { searchParams: Promise<CountryQuery> }) {
@@ -67,7 +67,7 @@ export default async function GatesPage({ searchParams }: { searchParams: Promis
               <div {...scrollRegion("gt-cap")} className="overflow-x-auto rounded-2xl border border-line bg-card">
                 <table className="w-full min-w-[52rem] text-sm">
                   <caption id="gt-cap" className="sr-only"><T k="gt.cap" en="Gates with category, owner, evidence source and the rule sets that require them" /></caption>
-                  <thead className="text-start font-mono text-[11px] tracking-wide text-ink-soft uppercase">
+                  <thead className="text-start font-mono text-xs tracking-wide text-ink-soft uppercase">
                     <tr>
                       <th scope="col" className="px-4 py-3 text-start font-normal"><T k="gt.col.gate" en="Gate" /></th>
                       <th scope="col" className="text-start font-normal"><T k="gt.col.cat" en="Category" /></th>
@@ -82,7 +82,7 @@ export default async function GatesPage({ searchParams }: { searchParams: Promis
                       <tr key={id} className="border-t border-line align-top">
                         <th scope="row" className="px-4 py-2.5 text-start font-normal">
                           <span className="block font-medium"><T k={`gate.${id}`} en={g.label} /></span>
-                          <span dir="ltr" className="block text-start font-mono text-[11px] text-ink-soft">{id}{g.custom ? ` · v${gov.custom[id].version}` : ""}</span>
+                          <span dir="ltr" className="block text-start font-mono text-xs text-ink-soft">{id}{g.custom ? ` · v${gov.custom[id].version}` : ""}</span>
                           {g.custom && <span className="block text-xs text-ink-soft"><TV k="gt.signed" en="Signed off by {who}" v={{ who: gov.custom[id].signed_off_by }} /></span>}
                         </th>
                         <td className="pe-3 py-2.5"><T k={`gt.cat.${g.category}`} en={g.category} /></td>
@@ -127,7 +127,7 @@ export default async function GatesPage({ searchParams }: { searchParams: Promis
                     const runs = reruns(e.payload.runs);
                     return (
                       <li key={e.seq} className="rounded-2xl border border-line bg-card p-4 text-sm">
-                        <p className="font-mono text-[11px] tracking-wide text-ink-soft uppercase">#{e.seq} · <T k={`gt.k.${e.kind}`} en={KIND_EN[e.kind]} /> · <Ltr>{new Date(e.at).toLocaleString("en-GB", DUBAI)}</Ltr> · <Ltr>{e.actor}</Ltr></p>
+                        <p className="font-mono text-xs tracking-wide text-ink-soft uppercase">#{e.seq} · <T k={`gt.k.${e.kind}`} en={KIND_EN[e.kind]} /> · <Ltr>{new Date(e.at).toLocaleString("en-GB", DUBAI)}</Ltr> · <Ltr>{e.actor}</Ltr></p>
                         {(e.kind === "gate_added" || e.kind === "gate_changed") && <p className="mt-1"><span className="font-mono">{String(e.payload.gate)}</span> {e.payload.reason ? `· ${String(e.payload.reason)}` : ""}{e.payload.signed_off_by ? <> · <TV k="gt.waiver.by" en="approved by {who}" v={{ who: String(e.payload.signed_off_by) }} /></> : null}</p>}
                         {e.kind === "use_case_gate" && <p className="mt-1"><span className="font-mono">{String(e.payload.ext_id)}</span> + <span className="font-mono">{String(e.payload.gate)}</span> · {String(e.payload.reason)}{e.payload.approver ? <> · <TV k="gt.waiver.by" en="approved by {who}" v={{ who: String(e.payload.approver) }} /></> : null}</p>}
                         {e.kind === "waiver" && <p className="mt-1"><span className="font-mono">{String(e.payload.ext_id)}</span> − <span className="font-mono">{String(e.payload.gate)}</span> · <TV k="gt.waiver.by" en="approved by {who}" v={{ who: String(e.payload.approver) }} /> · {String(e.payload.reason)}</p>}

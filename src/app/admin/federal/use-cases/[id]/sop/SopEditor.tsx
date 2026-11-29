@@ -72,7 +72,7 @@ export function SopEditor({ ucId, attached, version, latest, frozen, changes, op
               {([[tr(lang, "sv.lines.removed", "Removed"), changes.lines.removed], [tr(lang, "sv.lines.added", "Added"), changes.lines.added]] as const).map(([label, lines]) => (
                 <div key={label}>
                   <p className="font-medium">{label}</p>
-                  <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">{lines.map((l, i) => <li key={i} dir="auto" className="rounded bg-card p-1.5 font-mono text-[11px] break-words">{l}</li>)}</ul>
+                  <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">{lines.map((l, i) => <li key={i} dir="auto" className="rounded bg-card p-1.5 font-mono text-xs break-words">{l}</li>)}</ul>
                 </div>
               ))}
             </div>
@@ -88,8 +88,8 @@ export function SopEditor({ ucId, attached, version, latest, frozen, changes, op
         <div className="rounded-xl border border-line p-4" data-testid="sop-version">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
             {fill(tr(lang, "sv.on", "On version {v} of {sop}"), { v: String(version), sop: attached })}
-            {frozen && <span className="rounded-full border border-ink px-2 py-0.5 font-mono text-[10px] tracking-wide uppercase">{tr(lang, "sv.frozen", "Frozen: in production")}</span>}
-            {!behind && <span className="rounded-full border border-line px-2 py-0.5 font-mono text-[10px] tracking-wide text-ink-soft uppercase">{tr(lang, "sv.latest", "Latest version")}</span>}
+            {frozen && <span className="rounded-full border border-ink px-2 py-0.5 font-mono text-xs tracking-wide uppercase">{tr(lang, "sv.frozen", "Frozen: in production")}</span>}
+            {!behind && <span className="rounded-full border border-line px-2 py-0.5 font-mono text-xs tracking-wide text-ink-soft uppercase">{tr(lang, "sv.latest", "Latest version")}</span>}
           </p>
           {frozen && <p className="mt-1 max-w-[68ch] text-sm text-ink-soft">{tr(lang, "sv.frozen.h", "This use case is deployed, so its SOP and job profiles are frozen. A new version does not reach it by itself: its business process owner asks for the change, with a reason and a plan, and an admin applies it.")}</p>}
           {behind && (

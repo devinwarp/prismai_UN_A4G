@@ -20,7 +20,7 @@ export default async function InboxPage() {
     <ToolWorkspace orgName={org?.name} viewer={profile.role === "viewer"}
       title={<T k="ib.title" en="Inbox" />}
       description={<T k="ib.desc" en="What needs you, what your agent is on, and what is for your information. Your agent works within your permissions and never takes a decision: the decisions are yours." />}>
-      <InboxView />
+      <InboxView readOnly={profile.role === "viewer"} />
     </ToolWorkspace>
   );
 }

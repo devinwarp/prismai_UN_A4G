@@ -5,19 +5,18 @@ import ThemeSwitcher from "@/components/ThemeSwitcher";
 import { getUserAndProfile } from "@/lib/auth";
 import HeaderTools from "./HeaderTools";
 import SignOut from "./SignOut";
-import { FederalLabel, HeaderRow } from "./HeaderLang";
+import { HeaderRow } from "./HeaderLang";
+import MainNav from "./MainNav";
+import { loadFederalReadAccess } from "@/lib/un/federal-read-access";
 
 export default async function AdminHeader({
-  active,
   orgName,
-  viewer,
   country,
   previewCountry,
   dense,
 }: {
   active: "federal";
   orgName?: string | null;
-  /** Read-only member — hide admin nav;. */
   viewer?: boolean;
   /** Show the country switch in the top right: the admin dashboard only. */
   country?: boolean;
@@ -27,6 +26,8 @@ export default async function AdminHeader({
 }) {
   const { user, profile } = await getUserAndProfile();
   const accountName = profile?.full_name?.trim() || user?.email;
+  // the whole-portfolio pages refuse someone who reads only some use cases, so the menu does not offer them
+  const tools = user && profile?.org_id ? await loadFederalReadAccess(profile.org_id, user.id, profile.role).then((a) => a.allCases).catch(() => false) : false;
 
   // The switcher sits outside <header>: backdrop-blur makes the header the
   // containing block for fixed children, which pinned it over "Sign out".
@@ -43,7 +44,7 @@ export default async function AdminHeader({
             </span>
             {orgName && (
               <span
-                className="ms-1 hidden max-w-40 truncate rounded-full border border-lit/50 bg-lit-soft/40 px-2 py-0.5 font-mono text-[10px] tracking-widest text-lit-deep uppercase sm:inline-block"
+                className="ms-1 hidden max-w-40 truncate rounded-full border border-lit/50 bg-lit-soft/40 px-2 py-0.5 font-mono text-xs tracking-widest text-lit-deep uppercase sm:inline-block"
                 title={orgName}
               >
                 {orgName}
@@ -54,21 +55,6 @@ export default async function AdminHeader({
             aria-label="Admin"
             className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[13px] sm:gap-x-4 sm:text-sm"
           >
-            {!viewer && (
-              <>
-                <Link
-                  href="/admin/federal"
-                  aria-current={active === "federal" ? "page" : undefined}
-                  className={
-                    active === "federal"
-                      ? "font-medium text-ink"
-                      : "text-ink-soft hover:text-ink"
-                  }
-                >
-                  <FederalLabel />
-                </Link>
-              </>
-            )}
             <HeaderTools country={country} previewCountry={previewCountry} />
             {/* One-screen desktop: the palette picker sits in the bar instead of floating over the corner of the register. */}
             {dense && <span className="hidden desk:inline-flex"><ThemeSwitcher variant="inline" /></span>}
@@ -84,6 +70,7 @@ export default async function AdminHeader({
             </div>
           </nav>
         </HeaderRow>
+        <MainNav tools={tools} dense={dense} />
       </header>
       {dense ? <div className="desk:hidden"><ThemeSwitcher /></div> : <ThemeSwitcher />}
     </>

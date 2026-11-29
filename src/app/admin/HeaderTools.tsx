@@ -61,7 +61,8 @@ export default function HeaderTools({ country = false, previewCountry }: { /** S
       if (!res.ok || out.ok === false) setError(out.error ?? tr(lang, "gt.failed", "The request failed."));
       else {
         setInfo({ ...info, active: country });
-        if (previewCountry) router.push("/admin/federal");
+        // ?country= in the address asks the page for that country: refreshing it would keep showing the country just left
+        if (previewCountry || new URLSearchParams(window.location.search).has("country")) router.push("/admin/federal");
         else router.refresh();
         // the switch re-runs the process only when there was no stored result or its inputs changed: say which happened
         setNote(out.reran ? tr(lang, "hdr.reran", "Run again under this country's rules") : tr(lang, "hdr.reused", "Rules unchanged: stored result shown"));
@@ -97,7 +98,7 @@ export default function HeaderTools({ country = false, previewCountry }: { /** S
       {inbox !== null && (
         <Link href="/admin/federal/inbox" aria-label={inbox > 0 ? tr(lang, "ib.bell.n", "Inbox: {n} need you").replace("{n}", String(inbox)) : tr(lang, "ib.bell", "Inbox")} title={tr(lang, "ib.bell", "Inbox")} className="relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-line text-ink-soft hover:text-ink">
           <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
-          {inbox > 0 && <span aria-hidden className="absolute -end-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-lit-deep px-1 font-mono text-[10px] leading-4 text-paper">{inbox > 99 ? "99+" : inbox}</span>}
+          {inbox > 0 && <span aria-hidden className="absolute -end-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-lit-deep px-1 font-mono text-xs leading-4 text-paper">{inbox > 99 ? "99+" : inbox}</span>}
         </Link>
       )}
       {info.canViewPeople && (

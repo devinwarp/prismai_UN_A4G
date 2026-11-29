@@ -7,6 +7,7 @@ import { canCompareCountries as mayCompareCountries } from "@/lib/un/people-dire
 import { createAdminClient } from "@/lib/supabase/admin";
 import { baselineRun, companyView, indexOfCountry, loadState, scopeOf } from "@/lib/un/country-actions";
 import { federalCountryOf } from "@/lib/un/federal-country";
+import { judgeHome } from "@/lib/un/judge-home";
 import { appCountryDeps } from "@/lib/un/country-app";
 import { RULESETS } from "@/lib/un/rulesets";
 import { allCountries, countryIn, diffProfiles, diffRuns, diffSops, entityCountryOf, rulesetOf, sourceCounts, type CompanyRec, type Country, type PolicyRec, type RunResult } from "@/lib/un/country";
@@ -23,7 +24,7 @@ import { loadAssignmentRows, loadUseCaseChoices } from "@/lib/un/roles-store";
 import { Ct, En, GateList, Ltr, Rs, TX, Vd } from "../_components/b-bits";
 
 export const metadata: Metadata = { title: "Country and knowledge base", robots: { index: false, follow: false } };
-const chip = "inline-flex items-center rounded-md bg-paper-deep px-1.5 py-0.5 font-mono text-[11px]";
+const chip = "inline-flex items-center rounded-md bg-paper-deep px-1.5 py-0.5 font-mono text-xs";
 const short = (h: string) => h.slice(0, 10);
 const idl = (a: string[]) => (a.length ? <Ltr>{a.join(", ")}</Ltr> : <T k="ub.none" en="none" />);
 const enl = (a: string[]) => (a.length ? <En>{a.join("; ")}</En> : <T k="ub.none" en="none" />);
@@ -39,8 +40,9 @@ export default async function CountryPage({ searchParams }: { searchParams: Prom
   const d = appCountryDeps(orgId);
   const { entries, state, verified } = await loadState(d);
   const canEdit = isOrgAdmin(profile.role);
-  const active = countryIn(state, state.active.country)!;
-  const country = federalCountryOf(state, sp.country ?? sp.setup, browseCountries);
+  const home = await judgeHome();
+  const active = countryIn(state, home ?? state.active.country)!;
+  const country = federalCountryOf(state, sp.country ?? sp.setup, browseCountries, home);
   const basePolicy = canEdit ? await loadPolicy(orgId) : null;
   const countryTarget = state.targets[country.id];
   const countryPolicy = basePolicy && (country.id === "UAE" ? basePolicy : {
@@ -152,8 +154,8 @@ export default async function CountryPage({ searchParams }: { searchParams: Prom
                 <div {...scrollRegion("cn-src")} className="mt-2 max-h-96 overflow-auto rounded-2xl border border-line bg-card">
                   <table className="w-full text-sm">
                     <caption id="cn-src" className="sr-only"><T k="ub.cn.src.cap" en="Sources in the active scope with chunk counts" /></caption>
-                    <thead className="text-start font-mono text-[11px] uppercase"><tr><th scope="col" className="px-3 py-2 text-start font-normal"><T k="ub.kb.th.source" en="Source" /></th><th scope="col" className="text-start font-normal"><T k="ub.kb.th.jur" en="Jurisdiction" /></th><th scope="col" className="pe-3 text-end font-normal"><T k="ub.kb.th.chunks" en="Chunks" /></th></tr></thead>
-                    <tbody>{sources.map((s) => <tr key={s.source_id} className="border-t border-line"><th scope="row" className="px-3 py-1.5 text-start font-normal"><a href={s.url} dir="ltr" lang="en" className="underline">{s.title.slice(0, 90)}</a> <bdi dir="ltr" className="font-mono text-[11px] text-ink-soft">{s.source_id}</bdi></th><td><En>{s.jurisdiction}</En></td><td className="pe-3 text-end"><Ltr>{s.chunks}</Ltr></td></tr>)}</tbody>
+                    <thead className="text-start font-mono text-xs uppercase"><tr><th scope="col" className="px-3 py-2 text-start font-normal"><T k="ub.kb.th.source" en="Source" /></th><th scope="col" className="text-start font-normal"><T k="ub.kb.th.jur" en="Jurisdiction" /></th><th scope="col" className="pe-3 text-end font-normal"><T k="ub.kb.th.chunks" en="Chunks" /></th></tr></thead>
+                    <tbody>{sources.map((s) => <tr key={s.source_id} className="border-t border-line"><th scope="row" className="px-3 py-1.5 text-start font-normal"><a href={s.url} dir="ltr" lang="en" className="underline">{s.title.slice(0, 90)}</a> <bdi dir="ltr" className="font-mono text-xs text-ink-soft">{s.source_id}</bdi></th><td><En>{s.jurisdiction}</En></td><td className="pe-3 text-end"><Ltr>{s.chunks}</Ltr></td></tr>)}</tbody>
                   </table>
                 </div>
               </details>
@@ -179,7 +181,7 @@ export default async function CountryPage({ searchParams }: { searchParams: Prom
               <div {...scrollRegion("cn-res")} className="overflow-x-auto rounded-2xl border border-line bg-card">
                 <table className="w-full min-w-[56rem] text-sm">
                   <caption id="cn-res" className="sr-only"><T k="ub.cn.res.cap" en="Verdict per step for each company and country" /></caption>
-                  <thead className="font-mono text-[11px] uppercase"><tr><th scope="col" className="px-3 py-2 text-start font-normal"><T k="ub.cn.th.cc" en="Company · country" /></th><th scope="col" className="text-start font-normal"><T k="cn.ruleset" en="Rule set" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.th.steps" en="Steps T0 to T4" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.th.final" en="Final" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.th.head" en="Head hash" /></th><th scope="col" className="pe-3 text-start font-normal"></th></tr></thead>
+                  <thead className="font-mono text-xs uppercase"><tr><th scope="col" className="px-3 py-2 text-start font-normal"><T k="ub.cn.th.cc" en="Company · country" /></th><th scope="col" className="text-start font-normal"><T k="cn.ruleset" en="Rule set" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.th.steps" en="Steps T0 to T4" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.th.final" en="Final" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.th.head" en="Head hash" /></th><th scope="col" className="pe-3 text-start font-normal"></th></tr></thead>
                   <tbody>
                     {!selectedRuns.length && <tr><td colSpan={6} className="px-3 py-4 text-sm text-ink-soft"><T k="workspace.country.noruns" en="No runs have been recorded for this country." /></td></tr>}
                     {selectedRuns.map(({ run: r, logged }) => (
@@ -228,7 +230,7 @@ export default async function CountryPage({ searchParams }: { searchParams: Prom
                 <div className="mt-4 grid gap-4 lg:grid-cols-2">
                   <div className={card}>
                     <h3 className="font-medium"><T k="cn.diff.steps" en="Verdict per step" /></h3>
-                    <table className="mt-2 w-full text-sm"><caption className="sr-only"><T k="ub.cn.cmp.cap" en="Verdict per step in the two runs" /></caption><thead className="font-mono text-[11px] uppercase"><tr><th scope="col" className="text-start font-normal"><T k="ub.cn.step" en="Step" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.A" en="A" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.B" en="B" /></th></tr></thead>
+                    <table className="mt-2 w-full text-sm"><caption className="sr-only"><T k="ub.cn.cmp.cap" en="Verdict per step in the two runs" /></caption><thead className="font-mono text-xs uppercase"><tr><th scope="col" className="text-start font-normal"><T k="ub.cn.step" en="Step" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.A" en="A" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.B" en="B" /></th></tr></thead>
                       <tbody>{diff.steps.map((s) => <tr key={s.step} className="border-t border-line"><th scope="row" className="py-1 text-start font-normal">{s.step}</th><td><Vd v={s.a} sp /></td><td className={s.differs ? "font-medium" : ""}><Vd v={s.b} sp />{s.differs ? <T k="ub.cn.differs" en=" ◄ differs" /> : ""}</td></tr>)}</tbody></table>
                     <p className="mt-2 text-sm"><T k="ub.cn.final" en="Final:" /> <b><Vd v={diff.verdict.a} sp /></b> <T k="ub.cn.vs" en="vs" /> <b><Vd v={diff.verdict.b} sp /></b>{diff.verdict.differs ? <T k="ub.cn.differs2" en=" (differs)" /> : <T k="ub.cn.same" en=" (same)" />}</p>
                   </div>
@@ -267,7 +269,7 @@ export default async function CountryPage({ searchParams }: { searchParams: Prom
             <Section id="log" title={<T k="cn.log" en="Hash-chained country log" />}>
               <div {...scrollRegion("cn-log")} className="max-h-80 overflow-auto rounded-2xl border border-line bg-card">
                 <table className="w-full text-sm"><caption id="cn-log" className="sr-only"><T k="ub.cn.log.cap" en="Country log entries" /></caption>
-                  <thead className="font-mono text-[11px] uppercase"><tr><th scope="col" className="px-3 py-2 text-start font-normal">#</th><th scope="col" className="text-start font-normal"><T k="ub.cn.log.kind" en="Kind" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.log.by" en="By" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.log.at" en="At (UTC)" /></th><th scope="col" className="pe-3 text-start font-normal"><T k="ub.cn.log.hash" en="Hash" /></th></tr></thead>
+                  <thead className="font-mono text-xs uppercase"><tr><th scope="col" className="px-3 py-2 text-start font-normal">#</th><th scope="col" className="text-start font-normal"><T k="ub.cn.log.kind" en="Kind" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.log.by" en="By" /></th><th scope="col" className="text-start font-normal"><T k="ub.cn.log.at" en="At (UTC)" /></th><th scope="col" className="pe-3 text-start font-normal"><T k="ub.cn.log.hash" en="Hash" /></th></tr></thead>
                   <tbody>{!countryLog.length && <tr><td colSpan={5} className="px-3 py-4 text-sm text-ink-soft"><T k="workspace.country.nolog" en="No audit entries for this country yet." /></td></tr>}{[...countryLog].reverse().map((e) => <tr key={e.seq} className="border-t border-line"><td className="px-3 py-1.5"><Ltr>{e.seq}</Ltr></td><td><T k={`ub.cn.k.${e.kind}`} en={e.kind} />{e.kind === "switch" ? <>: <Ltr>{String(e.payload.from)} → {String(e.payload.to)}</Ltr></> : e.kind === "run" ? <>: <Ltr>{(e.payload.result as RunResult).key}</Ltr> <Vd v={(e.payload.result as RunResult).final} /></> : ""}</td><td><Ltr>{e.actor}</Ltr></td><td dir="ltr" className="text-start font-mono text-xs">{e.at.slice(0, 19)}</td><td dir="ltr" className="pe-3 text-start font-mono text-xs">{short(e.hash)}</td></tr>)}</tbody>
                 </table>
               </div>

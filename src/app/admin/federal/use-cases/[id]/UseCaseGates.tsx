@@ -7,7 +7,7 @@ import { En } from "../../_components/b-bits";
 import { GateChip, scrollRegion, Section } from "../../_components/ui";
 import { GateActions } from "./GateActions";
 
-const chip = "inline-flex items-center rounded-md bg-paper-deep px-1.5 py-0.5 font-mono text-[11px]";
+const chip = "inline-flex items-center rounded-md bg-paper-deep px-1.5 py-0.5 font-mono text-xs";
 
 /** The effective gates of one use case: what applies, why, the evidence so far, and the governance actions. */
 export default function UseCaseGates({ useCaseId, ext, eff, runGates, canEdit, approvers }: {
@@ -25,7 +25,7 @@ export default function UseCaseGates({ useCaseId, ext, eff, runGates, canEdit, a
       <div {...scrollRegion("gt-uc-cap")} className="overflow-x-auto rounded-2xl border border-line bg-card">
         <table className="w-full min-w-[44rem] text-sm">
           <caption id="gt-uc-cap" className="sr-only"><T k="gt.uc.cap" en="Effective gates with the reason each applies and the evidence so far" /></caption>
-          <thead className="text-start font-mono text-[11px] tracking-wide text-ink-soft uppercase">
+          <thead className="text-start font-mono text-xs tracking-wide text-ink-soft uppercase">
             <tr>
               <th scope="col" className="px-4 py-3 text-start font-normal"><T k="gt.col.gate" en="Gate" /></th>
               <th scope="col" className="text-start font-normal"><T k="gt.uc.why" en="Why it applies" /></th>

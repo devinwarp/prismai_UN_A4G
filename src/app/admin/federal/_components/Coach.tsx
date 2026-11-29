@@ -25,7 +25,7 @@ export function StartHere({ steps, onTour }: { steps: StartStep[]; onTour: () =>
     <section aria-labelledby="start-h" data-tour="start" className="fx-rise rounded-2xl border border-line bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-mono text-[11px] tracking-[0.22em] text-ink-soft uppercase">{tr(lang, "start.eyebrow", "First time here")}</p>
+          <p className="font-mono text-xs tracking-[0.22em] text-ink-soft uppercase">{tr(lang, "start.eyebrow", "First time here")}</p>
           <h2 id="start-h" className="font-display mt-1 text-2xl font-medium tracking-tight">{tr(lang, "start.title", "Start here: three steps, about two minutes")}</h2>
         </div>
         <div className="flex items-center gap-3 text-sm">
@@ -119,7 +119,7 @@ export function Tour({ steps, open, onClose }: { steps: TourStep[]; open: boolea
     <>
       {box && <div aria-hidden className="fed-coach-ring" style={{ top: box.r.top - 6, left: box.r.left - 6, width: box.r.width + 12, height: box.r.height + 12 }} />}
       <div ref={pop} role="dialog" aria-label={tr(lang, "tour.label", "Guided tour")} tabIndex={-1} className="fed-coach fx-coach" style={{ top: box?.top ?? 80, left: box?.left ?? 16 }}>
-        <p className="font-mono text-[11px] tracking-[0.2em] text-ink-soft uppercase">{i + 1} / {live.length}</p>
+        <p className="font-mono text-xs tracking-[0.2em] text-ink-soft uppercase">{i + 1} / {live.length}</p>
         <p className="font-display mt-1 text-xl font-medium">{tr(lang, `${s.k}.t`, s.title)}</p>
         <p className="mt-1.5 text-sm text-ink-soft">{tr(lang, `${s.k}.b`, s.body)}</p>
         <div className="mt-4 flex items-center justify-between gap-3 text-sm">

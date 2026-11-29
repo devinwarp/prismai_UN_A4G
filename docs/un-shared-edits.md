@@ -269,3 +269,7 @@ Design: `docs/superpowers/specs/2026-11-25-sijil-pre-inference-screening-design.
 ## Progress-bar track colour in the dark theme (28 Nov)
 
 `src/app/globals.css`: one new token, `--color-track` (light `#eceade`, same as `paper-deep`; ink `#514a3e`). Progress-bar tracks use `bg-track` instead of `bg-paper-deep`, which was nearly the card colour in the dark theme. No other style changed.
+
+## Judge-first UI pass (29 Nov)
+
+New files: `vercel.json` (functions run in `bom1`, beside the database in `ap-south-1`; when porting to main, set the region that matches main's own database), `src/app/admin/MainNav.tsx` (main menu on every signed-in page), `src/lib/un/judge-home.ts` and `judge-home-rule.ts` (the shared judge account starts on the UAE), `src/lib/un/i18n/nav-ar.ts`. Edited shared files: `src/app/admin/AdminHeader.tsx` (shows the menu; the old single "Federal" link is gone), `src/app/admin/HeaderLang.tsx` (`FederalLabel` removed), `src/app/admin/HeaderTools.tsx` (a country switch drops `?country=` from the address), `src/app/admin/loading.tsx` (a visible loading line), `src/app/replay/ReplayView.tsx` (home link, plain labels). Text smaller than 12px was raised to 12px across the admin and replay screens.

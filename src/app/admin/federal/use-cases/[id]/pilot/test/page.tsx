@@ -82,7 +82,7 @@ function Chain({ d }: { d: Drill }) {
     <>
       <section className={`${card} mt-6`} aria-labelledby="dd-goals">
         <h2 id="dd-goals" className="font-display text-xl font-medium"><T k="dd.goals" en="1. The goals it was judged against" /></h2>
-        <p className="mt-1 font-mono text-[11px] text-ink-soft"><T k="dd.goalset" en="goal set" /> {d.goal_set.hash.slice(0, 12)}</p>
+        <p className="mt-1 font-mono text-xs text-ink-soft"><T k="dd.goalset" en="goal set" /> {d.goal_set.hash.slice(0, 12)}</p>
         {!a.judgment && a.status === "not_judged" && <p className="mt-2 text-sm"><T k="dd.notjudged" en="No goal review exists for this pilot yet; the current wording is shown." /></p>}
         {a.status !== "not_judged" && !d.goal_set.recorded && <p className="mt-2 text-sm font-medium"><T k="dd.oldreview" en="Goal wording was not recorded for this older review; the current wording is shown." /></p>}
         <ul className="mt-2 space-y-1 text-sm">{d.goal_set.goals.map((g) => <li key={g.id}><span className="font-mono text-xs">{g.id}</span> · {g.text} <span className="text-xs text-ink-soft">({g.criterion})</span></li>)}</ul>
@@ -158,7 +158,7 @@ function Chain({ d }: { d: Drill }) {
           </table>
         </div>
 
-        <p className="mt-4 text-sm font-medium"><T k="dd.model" en="The model's judgment per goal" /> {a.model && <span className="font-mono text-[11px] font-normal text-ink-soft">{a.model}</span>}</p>
+        <p className="mt-4 text-sm font-medium"><T k="dd.model" en="The model's judgment per goal" /> {a.model && <span className="font-mono text-xs font-normal text-ink-soft">{a.model}</span>}</p>
         {a.judgment ? (
           <>
             <p className="mt-1 text-sm"><T k="dd.overall" en="Overall" />: {a.judgment.met === null ? <T k="gr.unjudged" en="Not judged" /> : a.judgment.met ? <T k="gr.met" en="Met" /> : <T k="gr.notmet" en="Not met" />} <span className="text-ink-soft">· {a.judgment.reason}</span></p>

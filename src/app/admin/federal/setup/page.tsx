@@ -62,7 +62,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   const { browseCountries } = access;
   const mayRead = (id: string) => access.allCases || access.caseIds.has(id);
   const q = await searchParams;
-  const { country, state, deps } = await loadFederalCountry(orgId, q.country, browseCountries);
+  const { country, state, deps, home } = await loadFederalCountry(orgId, q.country, browseCountries);
   const canEdit = isOrgAdmin(profile.role);
 
   const [overview, entityRows, assignmentRows, people, { data: org }, registrationReady, useCases] = await Promise.all([
@@ -124,7 +124,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   // ---- step 1: the country (the same data the country screen loads) ----
   const infos = await Promise.all(allCountries(state).map(async (c) => ({ c, info: await indexOfCountry(deps, state, c.id) })));
   const euStaged = (() => { try { return deps.staged("kb/stage/eu").map((f) => ({ id: f.id, title: f.title, words: f.text.split(/\s+/).filter(Boolean).length })); } catch { return []; } })();
-  const active = allCountries(state).find((c) => c.id === state.active.country) ?? country;
+  const active = allCountries(state).find((c) => c.id === (home ?? state.active.country)) ?? country;
 
   // ---- step 4: the use case whose targets are open (from the notification link, or the first one that needs a person) ----
   const pick = cases.find((c) => c.ext_id === q.uc || c.id === q.uc)

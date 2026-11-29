@@ -65,7 +65,7 @@ export default function HeadlineBand({ d, policy, noTarget, asOf, story }: { d: 
                 {hasUseCases && (
                   <> ({d.targetCount} {tr(lang, "hl.of", "of")} {d.total}).{" "}
                     <span className={`whitespace-nowrap ${met ? "text-lit-deep" : "text-ember"}`}><span aria-hidden>{met ? "✓" : "▲"}</span> {met ? tr(lang, "hl.met", "Target met.") : `${tr(lang, "hl.gap", "Gap")}: ${d.gap}.`}</span>
-                    <span className="mt-1 block font-mono text-[11px] font-normal text-ink-soft desk:sr-only">{fmt(tr(lang, "ua.tp.line", "Target line: {n} use cases ({p}%). Alignment is reported beside deployment, never merged into it."), { n: d.targetCount, p: d.targetPercent })}</span>
+                    <span className="mt-1 block font-mono text-xs font-normal text-ink-soft desk:sr-only">{fmt(tr(lang, "ua.tp.line", "Target line: {n} use cases ({p}%). Alignment is reported beside deployment, never merged into it."), { n: d.targetCount, p: d.targetPercent })}</span>
                   </>
                 )}
               </span>
@@ -76,10 +76,10 @@ export default function HeadlineBand({ d, policy, noTarget, asOf, story }: { d: 
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-4 desk:grid-cols-2">
           {kpis.map(([k, v, s]) => (
             <div key={k} className="min-w-0 bg-card px-4 py-3 desk:px-3 desk:py-1.5 short:py-1">
-              <dt className="truncate font-mono text-[10px] tracking-widest text-ink-soft uppercase" title={k}>{k}</dt>
+              <dt className="truncate font-mono text-xs tracking-widest text-ink-soft uppercase" title={k}>{k}</dt>
               <div className="desk:flex desk:items-baseline desk:gap-2">
                 <dd className="font-display mt-1 text-2xl font-medium tabular-nums desk:mt-0 desk:text-xl"><bdi dir="ltr">{v}</bdi></dd>
-                <dd className="min-w-0 text-xs text-ink-soft desk:truncate desk:text-[11px]" title={s}>{s}</dd>
+                <dd className="min-w-0 text-xs text-ink-soft desk:truncate desk:text-xs" title={s}>{s}</dd>
               </div>
             </div>
           ))}

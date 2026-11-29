@@ -8,6 +8,7 @@ import { appCountryDeps } from "@/lib/un/country-app";
 import { entityRegistrationReady, loadState } from "@/lib/un/country-actions";
 import type { CountryQuery } from "@/lib/un/country-context";
 import { federalCountryOf } from "@/lib/un/federal-country";
+import { judgeHome } from "@/lib/un/judge-home";
 import { allCountries, entityCountryOf, entityUseCases, inScope, visibleCountries } from "@/lib/un/country";
 import { loadChunks } from "@/lib/un/kb";
 import { computeDashboard } from "@/lib/un/model";
@@ -56,13 +57,14 @@ export default async function FederalPage({ searchParams }: { searchParams: Prom
   const loaded = await loadState(deps).catch(() => null);
   const cs = loaded?.state ?? null;
   const [{ country, entity }, access] = await Promise.all([searchParams, loadFederalReadAccess(profile.org_id, user.id, profile.role)]);
-  const preferred = cs ? federalCountryOf(cs, country, access.browseCountries) : allCountries({ countries: {} })[0];
+  const home = await judgeHome();
+  const preferred = cs ? federalCountryOf(cs, country, access.browseCountries, home) : allCountries({ countries: {} })[0];
   const assigned = cs && !access.allCases
     ? new Set(useCases.filter((u) => access.caseIds.has(u.id)).map((u) => entityCountryOf(cs, u.entity))) : undefined;
   const active = cs && assigned && !assigned.has(preferred.id)
     ? visibleCountries(cs).find((c) => assigned.has(c.id)) ?? preferred : preferred;
-  // A country preview leaves the workspace run context in place.
-  const preview = cs && active.id !== cs.active.country ? active : undefined;
+  // A country preview leaves the workspace run context in place. It is a preview against where this person starts: the header switch shows that country otherwise.
+  const preview = cs && active.id !== (home ?? cs.active.country) ? active : undefined;
   // a hidden entity (an admin hid it on the goals screen) is left out of the counts
   const [entities, countryReady] = await Promise.all([
     loadEntityRows(profile.org_id).catch(() => []),

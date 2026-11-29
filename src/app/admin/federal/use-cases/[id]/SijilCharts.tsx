@@ -29,7 +29,7 @@ export function MetricChart({
   return (
     <figure className="rounded-2xl border border-line bg-card p-5">
       <figcaption>
-        <p className="font-mono text-[11px] tracking-widest text-ink-soft uppercase">{title}</p>
+        <p className="font-mono text-xs tracking-widest text-ink-soft uppercase">{title}</p>
         <p className="mt-1 flex items-baseline gap-2">
           <span className={`font-display text-3xl font-medium tabular-nums ${runs.length && !ok ? "text-ember" : ""}`}>{runs.length ? pct(mean) : "-"}</span>
           {runs.length > 0 && <span className={`text-xs font-medium ${ok ? "text-lit-deep" : "text-ember"}`}>{ok ? tr(lang, "uc.sj.within", "✓ within threshold") : tr(lang, "uc.sj.outside_t", "✕ outside threshold")}</span>}
@@ -84,7 +84,7 @@ export function RejectBars({ rejects }: { rejects: Record<Criterion, number> }) 
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span>
                 {tr(lang, `uc.sj.crit.${c}`, c.replaceAll("_", " "))}
-                <span className="ms-2 rounded border border-line px-1.5 py-px font-mono text-[10px] text-ink-soft uppercase">{hard ? tr(lang, "uc.sj.hard", "hard · must be 0") : tr(lang, "uc.sj.measure", "measure")}</span>
+                <span className="ms-2 rounded border border-line px-1.5 py-px font-mono text-xs text-ink-soft uppercase">{hard ? tr(lang, "uc.sj.hard", "hard · must be 0") : tr(lang, "uc.sj.measure", "measure")}</span>
               </span>
               <span className={`font-mono tabular-nums ${bad ? "font-medium text-ember" : ""}`}>{bad && <span aria-hidden>✕ </span>}{n}</span>
             </div>
@@ -132,7 +132,7 @@ export function RunProgress({
           </li>
         ))}
       </ol>
-      <p className="mt-2 font-mono text-[11px] text-ink-soft">{tr(lang, "uc.sj.legend", "Solid = run within every threshold · ✕ = run breached a threshold or a hard criterion · dashed = not run yet")}</p>
+      <p className="mt-2 font-mono text-xs text-ink-soft">{tr(lang, "uc.sj.legend", "Solid = run within every threshold · ✕ = run breached a threshold or a hard criterion · dashed = not run yet")}</p>
     </div>
   );
 }

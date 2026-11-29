@@ -33,6 +33,26 @@ const GO = [
   { href: "/admin/federal/gaps", k: "go.gaps", en: "Read the gaps", hint: "Where today's rules fall short of agentic AI." },
 ];
 
+/** For someone looking around read-only: one signed decision, the use case it belongs to, and the policy behind it, in that order. */
+function GuidedPath({ useCases, sourcesHref }: { useCases: UnUseCaseState[]; sourcesHref: string }) {
+  const lang = useLang();
+  const signed = useCases.find((u) => u.verdict && u.verdict_run_id);
+  if (!signed) return null;
+  const steps = [
+    { href: `/admin/federal/runs/${signed.verdict_run_id}`, k: "path.1", en: "See a signed decision" },
+    { href: `/admin/federal/use-cases/${signed.id}`, k: "path.2", en: "Open its use case" },
+    { href: sourcesHref, k: "path.3", en: "Check the policy behind it" },
+  ];
+  return (
+    <nav aria-label={tr(lang, "path.h", "New here? Start in this order")} data-testid="guided-path" className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm desk:mt-0.5 desk:text-xs">
+      <span className="font-semibold">{tr(lang, "path.h", "New here? Start in this order")}</span>
+      <ol className="flex flex-wrap gap-x-4 gap-y-1">
+        {steps.map((s, i) => <li key={s.k}><span aria-hidden className="font-mono text-xs text-ink-soft">{i + 1}. </span><Link href={s.href} className="underline decoration-lit underline-offset-4 hover:decoration-ink">{tr(lang, s.k, s.en)}</Link></li>)}
+      </ol>
+    </nav>
+  );
+}
+
 // Phone and short windows only: the one-screen desktop has no page to jump around in.
 const NAV: [string, string][] = [
   ["progress", "Progress"],
@@ -75,7 +95,7 @@ function RunCostCell({ cost, ext }: { cost?: RunCost; ext: string }) {
   if (!cost) return <span className="text-xs text-ink-soft" title={tr(lang, "rc.none", "No usage recorded yet")}>–</span>;
   return (
     <Pop
-      buttonClass="rounded-md border border-line bg-paper px-2 py-1 font-mono text-[11px] hover:border-ink-soft"
+      buttonClass="rounded-md border border-line bg-paper px-2 py-1 font-mono text-xs hover:border-ink-soft"
       panelClass="w-[min(36rem,calc(100vw-2rem))]"
       label={<><span className="sr-only">{ext} </span>{usd(cost.usd)} · {dur(cost.elapsed_ms)}</>}
     >
@@ -83,7 +103,7 @@ function RunCostCell({ cost, ext }: { cost?: RunCost; ext: string }) {
       <ul className="mt-2 divide-y divide-line text-sm">
         {cost.runs.map((r, i) => (
           <li key={i} className="flex items-baseline justify-between gap-3 py-1.5">
-            <span className="min-w-0"><span className="block truncate">{r.label}</span><span className="font-mono text-[11px] text-ink-soft"><bdi dir="ltr">{r.at.slice(0, 16).replace("T", " ")}</bdi> · {tr(lang, "rc.calls", "{n} calls").replace("{n}", String(r.calls))}</span></span>
+            <span className="min-w-0"><span className="block truncate">{r.label}</span><span className="font-mono text-xs text-ink-soft"><bdi dir="ltr">{r.at.slice(0, 16).replace("T", " ")}</bdi> · {tr(lang, "rc.calls", "{n} calls").replace("{n}", String(r.calls))}</span></span>
             <span className="shrink-0 font-mono text-xs">{usd(r.usd)} · {dur(r.elapsed_ms)}</span>
           </li>
         ))}
@@ -243,7 +263,7 @@ export default function FederalPanel({
   return (
     <div className={`mt-6 flex flex-col gap-10 desk:mt-0 desk:grid desk:min-h-0 desk:flex-1 desk:grid-cols-[clamp(24rem,28%,32rem)_minmax(0,1fr)] desk:gap-3 short:gap-2 ${showFederalTools ? "desk:grid-rows-[auto_auto_auto_minmax(0,1fr)]" : "desk:grid-rows-[auto_auto_minmax(0,1fr)]"}`}>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 desk:col-span-2 desk:flex-nowrap desk:items-center">
-        <div className="min-w-0">{lead}</div>
+        <div className="min-w-0">{lead}{!canEdit && showFederalTools && <GuidedPath useCases={useCases} sourcesHref={scopedHref("/admin/federal/kb")} />}</div>
         <div className="flex flex-wrap items-center gap-2 desk:shrink-0 desk:flex-nowrap">
           {hasStagedScenarios && <Link href={scopedHref("/admin/federal/scenarios")} className={emptyState ? toolBtn : `${btnPrimary} desk:py-1.5`}>{noVerdicts ? tr(lang, "hl.cta_first", "Run scenario S1: see a decision made") : tr(lang, "hl.cta", "Run a staged scenario")} <span aria-hidden className="rtl:rotate-180">→</span></Link>}
           {showFederalTools && <Pop
@@ -344,7 +364,7 @@ export default function FederalPanel({
           <div className="hidden desk:block">
             <Pop
               dataTour="vkey"
-              buttonClass="rounded-md border border-line bg-paper px-2.5 py-1 font-mono text-[11px] hover:border-ink-soft"
+              buttonClass="rounded-md border border-line bg-paper px-2.5 py-1 font-mono text-xs hover:border-ink-soft"
               panelClass="w-[min(34rem,calc(100vw-2rem))]"
               label={tr(lang, "dash.verdictkey", "Verdict key")}
             >
@@ -378,7 +398,7 @@ export default function FederalPanel({
         <div data-tour="register" className="relative mt-4 max-h-[34rem] overflow-auto rounded-2xl border border-line bg-card desk:mt-0 desk:max-h-none desk:min-h-0 desk:flex-1">
           <table className="w-full min-w-[60rem] text-sm desk:min-w-[57rem] desk:text-[13px]">
             <caption className="sr-only">{tr(lang, "ua.reg.cap", "Use cases with stage, verdict and alignment")}</caption>
-            <thead className="sticky top-0 z-10 bg-card text-start font-mono text-[11px] tracking-wide text-ink-soft uppercase shadow-[0_1px_0_var(--color-line)]">
+            <thead className="sticky top-0 z-10 bg-card text-start font-mono text-xs tracking-wide text-ink-soft uppercase shadow-[0_1px_0_var(--color-line)]">
               <tr>
                 <th scope="col" className="px-4 py-3 font-normal desk:ps-3 desk:py-2">{tr(lang, "ua.col.id", "ID")}</th>
                 <th scope="col" className={th}>{tr(lang, "ua.col.uc", "Use case")}</th>
@@ -402,13 +422,18 @@ export default function FederalPanel({
                 <tr key={u.id} className="border-t border-line align-middle hover:bg-paper-deep/50">
                   <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap desk:ps-3 desk:py-1.5"><bdi dir="ltr">{u.ext_id}</bdi></td>
                   <td className="max-w-44 px-2 py-2.5 sm:max-w-80 desk:max-w-64 desk:py-1.5">
-                    <Link href={`/admin/federal/use-cases/${u.id}`} className="font-medium underline decoration-line underline-offset-2 hover:decoration-ink">{u.title}</Link>
-                    <span className="block text-xs text-ink-soft">{u.entity}</span>
+                    {/* a table cell ignores a minimum width, so the block inside holds it: the other columns cannot squeeze the name to a word a line */}
+                    <div className="min-w-44">
+                      <Link href={`/admin/federal/use-cases/${u.id}`} className="font-medium underline decoration-line underline-offset-2 hover:decoration-ink">{u.title}</Link>
+                      <span className="block text-xs text-ink-soft">{u.entity}</span>
+                    </div>
                   </td>
                   <td className="max-w-28 px-2">
                     {sop && !(missingSops && sop.sample && canEdit && u.stage !== "deployed") ? (
                       <Link href={scopedHref("/admin/federal/sop/" + u.id)} className="font-medium break-words underline decoration-line underline-offset-2 hover:decoration-ink">
-                        <bdi dir="ltr">{sop.id}</bdi>
+                        {sop.id.startsWith("custom-")
+                          ? <span title={sop.id}>{tr(lang, "ua.reg.sop.uploaded", "Uploaded SOP")}</span>
+                          : <bdi dir="ltr">{sop.id}</bdi>}
                         {sop.sample && <span className="block text-xs text-ink-soft">{tr(lang, "ua.reg.sop.sample", "Sample")}</span>}
                         <SopLinkStatus />
                       </Link>
@@ -432,13 +457,13 @@ export default function FederalPanel({
                     </td>;
                   })}
                   <td className="px-2">
-                    <span className="inline-flex items-center rounded-md border border-line px-2 py-0.5 font-mono text-[11px]">{stageLabel(lang, u.stage)}</span>
+                    <span className="inline-flex items-center rounded-md border border-line px-2 py-0.5 font-mono text-xs">{stageLabel(lang, u.stage)}</span>
                   </td>
                   <td className="min-w-[7.5rem] px-2 text-center"><WorkIcon kind={work[u.id] ?? "human"} compact /></td>
                   <td className="px-2">
                     <VerdictBadge verdict={u.verdict} />
                     {(gatesAdded[u.ext_id] ?? 0) > 0 && (
-                      <span className="mt-1 block font-mono text-[11px] text-ink-soft desk:mt-0.5" title={tr(lang, "gt.added.h", "Judged under more gates than the shipped rule set; read older figures with care.")}>
+                      <span className="mt-1 block font-mono text-xs text-ink-soft desk:mt-0.5" title={tr(lang, "gt.added.h", "Judged under more gates than the shipped rule set; read older figures with care.")}>
                         <span aria-hidden>+ </span><TV k="gt.added" en="{n} gates added" one="1 gate added" v={{ n: gatesAdded[u.ext_id] }} />
                       </span>
                     )}
@@ -463,7 +488,7 @@ export default function FederalPanel({
         </div>
 
         {/* Verdict key: written out on a phone (the button for it sits in the filter row on the one-screen desktop). */}
-        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-ink-soft desk:hidden">
+        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-ink-soft desk:hidden">
           {VERDICTS.map((v) => <span key={v}><span aria-hidden style={{ color: VERDICT_META[v].color }}>{VERDICT_META[v].glyph}</span> {lang === "ar" ? verdictName(lang, v) : v.replace("_", " ")}: {verdictHint(lang, v)}</span>)}
         </p>
       </section>

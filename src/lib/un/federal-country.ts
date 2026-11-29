@@ -4,16 +4,17 @@ import { appCountryDeps } from "@/lib/un/country-app";
 import { loadUnUseCases } from "@/lib/un/store";
 import { loadEntityRows } from "@/lib/un/entity-store";
 import { sampleSopIdForUseCase } from "@/lib/un/sop/data";
+import { judgeHome } from "@/lib/un/judge-home";
 
-export function federalCountryOf(state: CountryState, requested: unknown, canSelect: boolean) {
+export function federalCountryOf(state: CountryState, requested: unknown, canSelect: boolean, home?: string) {
   const selected = canSelect && typeof requested === "string" ? countryIn(state, requested) : undefined;
-  return selected && !selected.hidden ? selected : countryIn(state, state.active.country) ?? countryOf(DEFAULT_ENTITY_COUNTRY)!;
+  return selected && !selected.hidden ? selected : countryIn(state, home ?? state.active.country) ?? countryOf(DEFAULT_ENTITY_COUNTRY)!;
 }
 
 export async function loadFederalCountry(orgId: string, requested: unknown, canSelect: boolean) {
   const deps = appCountryDeps(orgId);
-  const { state } = await loadState(deps);
-  return { deps, state, country: federalCountryOf(state, requested, canSelect) };
+  const [{ state }, home] = await Promise.all([loadState(deps), judgeHome()]);
+  return { deps, state, home, country: federalCountryOf(state, requested, canSelect, home) };
 }
 
 async function loadCountryPortfolio(orgId: string, state: CountryState, country: string) {

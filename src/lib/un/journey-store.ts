@@ -5,6 +5,7 @@ import { automationOf, type Automation } from "./automation";
 import { journeyStatus, type Journey } from "./journey";
 import { loadReleaseCached } from "./release-cached";
 import { gateAcceptance } from "./journey-gates";
+import { loadGov } from "./gates-store";
 import type { UnUseCaseState } from "./model";
 import type { LogEntry } from "./tuning";
 import { replayTestSet, inForce, type TestEntry } from "./test-sets";
@@ -54,7 +55,8 @@ export async function loadJourneyDetails(orgId: string, ucs: JourneyUseCase[]): 
   const out = new Map<string, Journey>();
   const attachedSopIds = new Map<string, string>();
   const automation = new Map<string, Automation>();
-  const profilesAt = await profileIndex(orgId).catch(() => null);
+  // read once for the whole list: reading it per use case made the dashboard one long chain of round trips
+  const [profilesAt, gov] = await Promise.all([profileIndex(orgId).catch(() => null), loadGov(orgId)]);
   const versionOf = new Map((sops.data ?? []).map((r: Row) => [String(r.use_case_id), Number(r.version ?? 1) || 1]));
   for (const u of ucs) {
     const sopId = sopOf.get(u.id) ?? null;
@@ -67,7 +69,7 @@ export async function loadJourneyDetails(orgId: string, ucs: JourneyUseCase[]): 
     const r = runs.get(u.id) ?? [];
     out.set(u.id, journeyStatus({
       sop: { attached: !!sopId, profiles: all?.length ?? 0, ticked: on.length, kbOk: sopId ? !!kb.get(kbKey) : false, skills: on.filter((x) => x.skill_sha256).length },
-      gates: await gateAcceptance(orgId, u, tickedFlags(on, all)),
+      gates: await gateAcceptance(orgId, u, gov, tickedFlags(on, all)),
       verdict: u.verdict,
       // the output contract (what each task returns) of each ticked profile; a use case on the licensing reference has its own, so it is not asked
       // a contract log that cannot be read (its migration is not applied) is not a reason to ask anyone to approve: the tests page says what is missing

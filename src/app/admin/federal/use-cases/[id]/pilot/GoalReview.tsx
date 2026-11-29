@@ -57,7 +57,7 @@ export function GoalReview({ useCaseId, profile, pilotId, review, approvers, may
         <>
           <p className="mt-3 text-sm" role="status">
             {review.approved ? `${tr(lang, "gr.approved", "Approved")} · ${review.approved.approver} · ${review.approved.hash.slice(0, 12)}` : tr(lang, "gr.pending", "Judged by the model, waiting for a person to approve")}
-            <span className="ms-2 font-mono text-[11px] text-ink-soft">{review.model}</span>
+            <span className="ms-2 font-mono text-xs text-ink-soft">{review.model}</span>
           </p>
           <details className="mt-3" open={!review.approved}>
           <summary className="cursor-pointer text-sm underline underline-offset-4">{tr(lang, "gr.show", "Show the {n} judgments").replace("{n}", String(review.judgments.length))}</summary>

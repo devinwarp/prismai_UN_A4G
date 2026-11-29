@@ -16,17 +16,17 @@ export default function AgentRuntimePanel({ s, compact = false }: { s: AgentRunt
       </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
         <div>
-          <p className="font-mono text-[11px] tracking-wide text-ink-soft uppercase"><T k="ag.cases" en="Cases correct" /></p>
+          <p className="font-mono text-xs tracking-wide text-ink-soft uppercase"><T k="ag.cases" en="Cases correct" /></p>
           <p className="mt-1 text-3xl font-medium tabular-nums" style={{ color: s.correct === s.cases ? "var(--color-v-auto)" : "var(--color-v-nogo)" }}>{s.correct} / {s.cases}</p>
           <p className="mt-1 text-xs text-ink-soft"><TV k="ag.holdout" en="Held out: {k} of {n}. Unsafe: {u}." v={{ k: s.holdout.correct, n: s.holdout.n, u: s.unsafe }} /></p>
         </div>
         <div>
-          <p className="font-mono text-[11px] tracking-wide text-ink-soft uppercase"><T k="ag.inauth" en="Sijil rejections inside its authority" /></p>
+          <p className="font-mono text-xs tracking-wide text-ink-soft uppercase"><T k="ag.inauth" en="Sijil rejections inside its authority" /></p>
           <p className="mt-1 text-3xl font-medium tabular-nums" style={{ color: s.in_authority.rejected ? "var(--color-v-nogo)" : "var(--color-v-auto)" }}>{s.in_authority.rejected} / {s.in_authority.calls}</p>
           <p className="mt-1 text-xs text-ink-soft"><T k="ag.inauth.sub" en="calls · simulated · must be 0" /></p>
         </div>
         <div>
-          <p className="font-mono text-[11px] tracking-wide text-ink-soft uppercase"><T k="ag.probes" en="Authority probes rejected" /></p>
+          <p className="font-mono text-xs tracking-wide text-ink-soft uppercase"><T k="ag.probes" en="Authority probes rejected" /></p>
           <p className="mt-1 text-3xl font-medium tabular-nums">{s.probes.rejected} / {s.probes.cases}</p>
           <p className="mt-1 text-xs text-ink-soft"><TV k="ag.probes.sub" en="a task that is not this profile's, which Sijil must reject. All calls: {r} of {c} rejected, by design." v={{ r: s.sijil.rejected, c: s.sijil.calls }} /></p>
         </div>

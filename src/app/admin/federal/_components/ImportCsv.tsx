@@ -148,7 +148,7 @@ export default function ImportCsv({ existingIds, scope }: { existingIds: string[
               <div className="relative max-h-56 overflow-auto rounded-lg border border-line">
                 <table className="w-full min-w-[34rem] text-start text-sm">
                   <caption className="sr-only">{tr(lang, "ua.csv.cap", "Preview of the first rows")}</caption>
-                  <thead className="sticky top-0 bg-card font-mono text-[10px] text-ink-soft uppercase">
+                  <thead className="sticky top-0 bg-card font-mono text-xs text-ink-soft uppercase">
                     <tr><th className="px-3 py-2 font-normal">{tr(lang, "ua.col.id", "ID")}</th><th className="font-normal">{tr(lang, "ua.f.entity", "Entity")}</th><th className="font-normal">{tr(lang, "ua.col.uc", "Use case")}</th><th className="font-normal">{tr(lang, "ua.col.quad", "Quadrant")}</th><th className="pe-3 font-normal">{tr(lang, "ua.csv.newq", "New?")}</th></tr>
                   </thead>
                   <tbody>

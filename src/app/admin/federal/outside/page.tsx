@@ -34,7 +34,7 @@ export default async function OutsidePage({ searchParams }: { searchParams: Prom
       description={<T k="workspace.outside.description" en="Review questions the SOP could not answer. Recorded replies become part of the case history." />}>
       <div className={`grid min-w-0 gap-4 lg:grid-cols-2 desk:min-h-0 desk:flex-1 short:gap-3 ${canEdit && uc02 ? "desk:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(16rem,0.72fr)]" : ""}`}>
         <WorkspacePane id="outside-open" title={<TV k="oq.open" en="Waiting for a person ({n})" v={{ n: open.length }} />}>
-            {open.length === 0 ? <p className="mt-2 text-sm text-ink-soft"><T k="oq.none" en="Nothing is waiting." /></p> : (
+            {open.length === 0 ? <p className="mt-2 text-sm text-ink-soft"><T k="oq.none.why" en="Nothing is waiting. A question appears here when an agent finds that the procedure does not answer it." /></p> : (
               <ul className="divide-y divide-line">
                 {open.map((r) => (
                   <li key={r.id} className="py-4 first:pt-0">

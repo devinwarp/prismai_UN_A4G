@@ -136,7 +136,7 @@ export default async function UseCaseSopPage({ params, searchParams }: { params:
             <div {...scrollRegion("pf-cap")} className="mt-4 overflow-x-auto rounded-2xl border border-line bg-card">
               <table className="w-full min-w-[60rem] text-sm">
                 <caption id="pf-cap" className="sr-only"><T k="pf.eyebrow" en="SOP and job profiles" /></caption>
-                <thead className="font-mono text-[11px] tracking-wide text-ink-soft uppercase shadow-[0_1px_0_var(--color-line)]">
+                <thead className="font-mono text-xs tracking-wide text-ink-soft uppercase shadow-[0_1px_0_var(--color-line)]">
                   <tr>
                     <th scope="col" className={th}><T k="pf.automate" en="Automate" /></th>
                     <th scope="col" className={th}><T k="pf.profile" en="Job profile" /></th>

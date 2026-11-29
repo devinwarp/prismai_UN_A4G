@@ -15,7 +15,7 @@ export function Verdict({ v }: { v: QVerdict }) {
   const { t } = useT();
   const ok = v === "correct";
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 font-mono text-[11px] whitespace-nowrap">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 font-mono text-xs whitespace-nowrap">
       <span aria-hidden style={{ color: ok ? GOOD : BAD }}>{ok ? "●" : "✕"}</span>
       {t(`tn.vd.${v}`, VERDICT_EN[v])}
     </span>
@@ -28,7 +28,7 @@ function Trace({ r }: { r: QResult }) {
     <ol className="mt-3 space-y-3 text-sm" dir="ltr" aria-label={t("tn.trace", "Thought, action, observation trace")}>
       {r.steps.map((s, i) => (
         <li key={i} className="rounded-xl border border-line p-3">
-          <p className="font-mono text-[11px] tracking-wide text-ink-soft uppercase">{tv("tn.step", "Step {n}", { n: i + 1 })}</p>
+          <p className="font-mono text-xs tracking-wide text-ink-soft uppercase">{tv("tn.step", "Step {n}", { n: i + 1 })}</p>
           <dl className="mt-1 grid gap-1 sm:grid-cols-[6rem_1fr]">
             <dt className="text-ink-soft">{t("tn.thought", "Thought")}</dt><dd>{s.thought}</dd>
             <dt className="text-ink-soft">{t("tn.action", "Action")}</dt>
@@ -114,7 +114,7 @@ export default function QuestionsPanel({ state, canEdit }: { state: TuningState;
             <li key={q.id} className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-mono text-[11px] tracking-wide text-ink-soft uppercase">{q.id} · {q.split === "tune" ? t("tn.split.tune", "Tuning") : t("tn.split.holdout", "Held out")}</p>
+                  <p className="font-mono text-xs tracking-wide text-ink-soft uppercase">{q.id} · {q.split === "tune" ? t("tn.split.tune", "Tuning") : t("tn.split.holdout", "Held out")}</p>
                   <p className="mt-1 text-sm font-medium">{q.question}</p>
                   <p className="mt-1 text-xs text-ink-soft">{t("tn.q.expects", "Expected")}: <span dir="ltr">{expectText(q, t)}</span>{r && r.citations.length > 0 && <> · {t("tn.q.got", "Cited")}: <span dir="ltr">{r.citations.map(short).join(", ")}</span></>}</p>
                 </div>

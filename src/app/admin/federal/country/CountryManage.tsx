@@ -12,7 +12,7 @@ type Doc = { title: string; text: string; url?: string };
 /** Resolves to whether the request worked. */
 type Call = (action: string, body: Record<string, unknown>, stream?: boolean) => Promise<boolean>;
 
-const chip = "inline-flex items-center rounded-full border border-line px-2 py-0.5 font-mono text-[10px] tracking-wide uppercase text-ink-soft";
+const chip = "inline-flex items-center rounded-full border border-line px-2 py-0.5 font-mono text-xs tracking-wide uppercase text-ink-soft";
 
 /** Manage the countries that exist: rename, change the rule set, set a target, hide or unhide, and (for a country created here) edit its policy documents.
  * Admin only (the parent renders it only for an admin and the API refuses anyone else). Every change is a log entry; hiding keeps all data. */

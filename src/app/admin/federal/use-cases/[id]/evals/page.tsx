@@ -33,7 +33,7 @@ const VERDICT: Record<CaseResult["verdict"], { glyph: string; label: string; col
 function Badge({ v }: { v: CaseResult["verdict"] }) {
   const m = VERDICT[v];
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium" style={{ borderColor: m.color, color: m.color }}>
+    <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ borderColor: m.color, color: m.color }}>
       <span aria-hidden>{m.glyph}</span> <T k={`ev.v.${v}`} en={m.label} />
     </span>
   );
@@ -42,7 +42,7 @@ function Badge({ v }: { v: CaseResult["verdict"] }) {
 function Stat({ label, value, sub, color }: { label: React.ReactNode; value: string | number; sub?: React.ReactNode; color?: string }) {
   return (
     <div className={card}>
-      <p className="font-mono text-[11px] tracking-wide text-ink-soft uppercase">{label}</p>
+      <p className="font-mono text-xs tracking-wide text-ink-soft uppercase">{label}</p>
       <p className="mt-1 text-3xl font-medium tabular-nums" style={color ? { color } : undefined}>{value}</p>
       {sub && <p className="mt-1 text-xs text-ink-soft">{sub}</p>}
     </div>
