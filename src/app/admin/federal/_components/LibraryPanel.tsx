@@ -6,8 +6,8 @@ import { tr } from "@/lib/un/i18n/dict";
 import type { EntityGoal } from "@/lib/un/goals";
 import type { Applicability, LibraryEntry, TargetsPayload } from "@/lib/un/library";
 import { describeTarget } from "@/lib/un/targets";
-import { useLang } from "../_components/Lang";
-import { btnGhost, btnPrimary, card, field } from "../_components/ui";
+import { useLang } from "./Lang";
+import { btnGhost, btnPrimary, card, field } from "./ui";
 
 type Row = LibraryEntry & { fit: Applicability & { unmapped?: string[]; usable?: number; total?: number } };
 interface Listing { allowed: boolean; country: string; mayPublish: boolean; mayAdmin?: boolean; me?: string; entries: Row[]; error?: string }

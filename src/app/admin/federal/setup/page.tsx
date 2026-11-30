@@ -31,7 +31,7 @@ import { AddEntity, EntityTools } from "../goals/EntityAdmin";
 import { EntityCountry, LinkEntity } from "../goals/EntityCountry";
 import { CountryPanel } from "../country/CountryPanel";
 import { TargetsEditor } from "../use-cases/[id]/targets/TargetsEditor";
-import { LibraryPanel } from "../library/LibraryPanel";
+import { LibraryPanel } from "../_components/LibraryPanel";
 import ImportCsv from "../_components/ImportCsv";
 import SopIntake from "../_components/SopIntake";
 import AutomationConfirm, { type AutomationRow } from "./AutomationConfirm";

@@ -17,7 +17,7 @@ import { DEFAULT_PARAMS, FLOORS, replayParams, verifyParams } from "@/lib/un/ver
 import LangShell, { T, TV } from "../../../_components/Lang";
 import { card } from "../../../_components/ui";
 import { TestgenPanel } from "./TestgenPanel";
-import { LibraryPanel } from "../../../library/LibraryPanel";
+import { LibraryPanel } from "../../../_components/LibraryPanel";
 import { ParamsPanel, TestSetEditor } from "./TestSetEditor";
 import { replayGen, testgenModel, verifyGen } from "@/lib/un/testgen";
 import { gapTargets } from "@/lib/un/testgen-focus";
