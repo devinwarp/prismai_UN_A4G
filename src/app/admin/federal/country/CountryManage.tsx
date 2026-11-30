@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { tr } from "@/lib/un/i18n/dict";
 import { useLang } from "../_components/Lang";
 import { btnGhost, btnPrimary, field } from "../_components/ui";
@@ -28,6 +28,20 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
   const [saved, setSaved] = useState<string | null>(null);
   const [people, setPeople] = useState<{ country: string; text: string; list: string[]; tone: "ok" | "warn" } | null>(null);
   const [making, setMaking] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<Record<string, boolean>>({});
+  const [shareErr, setShareErr] = useState<string | null>(null);
+  useEffect(() => {
+    void fetch("/api/admin/un/library/sharing").then((r) => r.json()).then((d: { sharing?: Record<string, boolean> }) => setSharing(d.sharing ?? {})).catch(() => {});
+  }, []);
+  // The super user allows or stops sharing a country's goals, targets and tests through the library. Copies already adopted stay either way.
+  const toggleShare = async (c: ManagedCountry) => {
+    setShareErr(null);
+    const allowed = !sharing[c.id];
+    const res = await fetch("/api/admin/un/library/sharing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country: c.id, allowed }) });
+    const d = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) { setShareErr(d.error ?? tr(lang, "gt.failed", "The request failed.")); return; }
+    setSharing({ ...sharing, [c.id]: allowed });
+  };
 
   type PeopleOut = { ok?: boolean; blocked?: string; error?: string; created?: { name: string; email: string; job_title: string; label: string }[]; failed?: { label: string; error: string }[]; mail?: { sent: boolean; reason?: string; to?: string }; credentials?: { name: string; email: string; label: string; password?: string | null }[] };
   // Creates what the country still lacks: only positions nobody holds. The passwords go to the host's copy address; they are shown here only if that email did not go out.
@@ -83,8 +97,12 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
               {c.hidden && <span className={`${chip} border-ember/60 text-ember`}>{tr(lang, "cn.m.hidden", "Hidden")}</span>}
               {!c.ready && <span className={chip}>{tr(lang, "cn.m.needs", "Needs policy documents")}</span>}
               <span className={chip}>{c.custom ? tr(lang, "cn.m.created", "Created here") : tr(lang, "cn.m.builtin", "Built in")}</span>
+              <span className={chip}>{sharing[c.id] ? tr(lang, "lib.share.on", "Library sharing on") : tr(lang, "lib.share.off", "Library sharing off")}</span>
               <span className="ms-auto flex flex-wrap gap-2">
                 <button type="button" className={btnGhost} disabled={busy} onClick={() => (edit === c.id ? setEdit(null) : open(c))} aria-expanded={edit === c.id}>{tr(lang, "cn.m.edit", "Edit")}</button>
+                <button type="button" className={btnGhost} disabled={busy} onClick={() => void toggleShare(c)} aria-pressed={!!sharing[c.id]} title={tr(lang, "lib.share.hint", "When on, this country can publish its approved targets and tests to the shared library and adopt from other countries that allow it. Copies already adopted stay if you turn it off.")}>
+                  {sharing[c.id] ? tr(lang, "lib.share.stop", "Stop sharing") : tr(lang, "lib.share.allow", "Allow sharing")}
+                </button>
                 <button type="button" className={btnGhost} disabled={busy || making !== null} onClick={() => void makePeople(c)} title={tr(lang, "cn.pp.hint", "Creates a person, with a fictitious name and a temporary login, for each position that has nobody. Pressing it again creates nothing new.")}>
                   {making === c.id ? tr(lang, "tg.working", "Working...") : tr(lang, "cn.pp.go", "Create the missing people")}
                 </button>
@@ -100,6 +118,7 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
                 </button>
               </span>
             </div>
+            {shareErr && <p className="mt-2 text-sm text-ember" role="alert">{shareErr}</p>}
             {people?.country === c.id && (
               <div className="mt-2 rounded-lg border border-line px-3 py-2 text-sm" role="status" style={people.tone === "warn" ? { borderColor: "var(--color-v-nogo)" } : undefined}>
                 <p>{people.text}</p>

@@ -20,6 +20,7 @@ import { USECASE_UI_AR } from "./usecase-ui-ar.ts";
 import { SIJIL_RUN_AR } from "./sijil-run-ar.ts";
 import { INBOX_AR } from "./inbox-ar.ts";
 import { PEOPLE_AR } from "./people-ar.ts";
+import { LIBRARY_AR } from "./library-ar.ts";
 import { NAV_AR } from "./nav-ar.ts";
 
 // Lightweight Arabic/English dictionary for the federal admin UI. Pure, no
@@ -369,6 +370,7 @@ export const AR: Record<string, string> = {
   ...USECASE_UI_AR,
   ...SIJIL_RUN_AR,
   ...PEOPLE_AR,
+  ...LIBRARY_AR,
   ...INBOX_AR,
   ...UI_C_AR,
   ...NAV_AR,
