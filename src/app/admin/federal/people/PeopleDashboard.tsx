@@ -8,7 +8,9 @@ import type { Person } from "@/lib/un/roles-store";
 import { tr } from "@/lib/un/i18n/dict";
 import { useLang } from "../_components/Lang";
 import { field, scrollRegion } from "../_components/ui";
+import { isTemporaryEmail } from "@/lib/un/country-roster";
 import { PeopleEntities } from "./PeopleEntities";
+import { ReplaceLogin } from "./ReplaceLogin";
 import { AgentSwitch } from "./AgentSwitch";
 import { PeopleRoles, type RoleScopes } from "./PeopleRoles";
 
@@ -38,6 +40,12 @@ export default function PeopleDashboard({ people, federal, rows, useCases, me, m
   const visible = people.filter((p) => (filter === "all" || memberships.has(p.id) === (filter === "federal"))
     && `${p.full_name ?? ""} ${p.email ?? ""} ${p.job_title ?? ""}`.toLocaleLowerCase().includes(matches));
   const person = visible.find((p) => p.id === selected) ?? visible[0];
+  // the entity a person belongs to: the one an entity role names, or the entity of the use case a role is held for. An entity admin may replace only their own.
+  const personEntity = (id: string): string | null => {
+    const mine = rows.filter((r) => r.user_id === id && !r.revoked_at);
+    const entity = mine.find((r) => r.scope_entity)?.scope_entity ?? useCases.find((u) => mine.some((r) => r.use_case_id === u.id))?.entity ?? null;
+    return entity && (may || entityAdminOf.includes(entity)) ? entity : null;
+  };
   const personRows = rows.filter((row) => row.user_id === person?.id);
   const assigned = new Set(personRows.filter((row) => !row.revoked_at).map((row) => row.use_case_id));
   const entities = [...new Set(useCases.filter((uc) => assigned.has(uc.id)).map((uc) => uc.entity))].sort();
@@ -86,6 +94,7 @@ export default function PeopleDashboard({ people, federal, rows, useCases, me, m
               <PeopleRoles person={person} people={people} rows={personRows} useCases={useCases} may={may} me={me} entityAdminOf={entityAdminOf} scopes={scopes}
                 caseOwners={rows.filter((row) => row.role === "process_owner" && row.use_case_id && !row.revoked_at)} />
               {may && <AgentSwitch userId={person.id} name={name(person)} />}
+              {isTemporaryEmail(person.email) && (may || personEntity(person.id)) && <ReplaceLogin userId={person.id} entity={personEntity(person.id)} current={person.email ?? ""} />}
             </div>
           </div>}
           <details className="mt-5 border-t border-line pt-3">
