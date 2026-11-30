@@ -7,7 +7,9 @@ import type { Gap } from "@/lib/un/test-derive";
 import { FAMILIES, SCENARIOS } from "@/lib/un/test-derive";
 import type { TestSetState } from "@/lib/un/test-sets";
 import type { Params, ParamState } from "@/lib/un/verdict-params";
+import { gapFamily } from "@/lib/un/testgen-focus";
 import { useLang } from "../../../_components/Lang";
+import { GapGenerateButton } from "./GapGenerateButton";
 import { btnGhost, btnPrimary, card, field } from "../../../_components/ui";
 
 type Approver = { title: string; source: string };
@@ -62,9 +64,11 @@ export function ApproveBox({ idp, approvers, selfAuthor, disabledReason, busy, o
   );
 }
 
-export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks, approvers, mayEdit, mayApprove, userId }: {
+export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks, approvers, mayEdit, mayApprove, userId, mayPropose = false }: {
   useCaseId: string; profile: string; state: TestSetState; review: Review; chain: Chain;
   tasks: { id: string; title: string; client_facing: boolean }[]; approvers: Approver[]; mayEdit: boolean; mayApprove: boolean; userId: string;
+  /** The scenario propose permission: it lets a person ask the generator for a missing test from the gap list. */
+  mayPropose?: boolean;
 }) {
   const lang = useLang();
   const { busy, error, send } = useCall(`/api/admin/un/use-cases/${useCaseId}/tests`, profile);
@@ -117,7 +121,7 @@ export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks,
           {review.gaps.length > 0 && (
             <div className="mt-3 rounded-lg border border-line px-3 py-2">
               <p className="text-sm font-medium">{tr(lang, "ts.gaps", "Gaps that block approval")}</p>
-              <ul className="mt-1 list-disc ps-5 text-sm">{review.gaps.map((g) => <li key={g.slot + g.code}>{g.message}</li>)}</ul>
+              <ul className="mt-1 list-disc ps-5 text-sm">{review.gaps.map((g) => { const family = g.task ? gapFamily(g) : null; return <li key={g.slot + g.code}>{g.message}{mayPropose && family && g.task && <GapGenerateButton useCaseId={useCaseId} profile={profile} task={g.task} family={family} />}</li>; })}</ul>
             </div>
           )}
 

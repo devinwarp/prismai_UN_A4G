@@ -83,7 +83,8 @@ export type Action =
   | { type: "create"; profile: string; sop_id: string; required: Blueprint[] }
   | { type: "add"; blueprint: { title: string; family: Family; task?: string | null; scenario?: Scenario; slot?: string; expect: Check[]; gates?: string[]; source?: string[]; gen?: GenSpec } }
   | { type: "edit"; id: string; changes: { title?: string; expect?: Check[]; gates?: string[]; scenario?: Scenario }; reason?: string }
-  | { type: "retire"; id: string; reason: string; waiver_approver?: string }
+  /** `allow_gap`: a test that was REJECTED leaves its slot as a coverage gap (the set cannot be approved until a replacement is accepted) instead of needing a named approver to waive it. */
+  | { type: "retire"; id: string; reason: string; waiver_approver?: string; allow_gap?: boolean }
   | { type: "restore"; id: string; reason: string }
   | { type: "approve"; approver: { title: string; source: string }; note?: string; self_approval_reason?: string }
   | { type: "withdraw"; reason: string };
@@ -168,7 +169,7 @@ export function plan(state: TestSetState, required: Blueprint[], a: Action, by: 
     if (str(a.reason).trim().length < 3) return bad("Retiring a test needs a reason");
     const needed = required.some((r) => r.slot === target!.slot);
     const otherCover = state.blueprints.some((x) => x.id !== target!.id && x.slot === target!.slot && x.status === "active");
-    if (needed && !otherCover && !str(a.waiver_approver).trim()) return bad("This is the only test for a required slot: retiring it needs a named approver");
+    if (needed && !otherCover && !a.allow_gap && !str(a.waiver_approver).trim()) return bad("This is the only test for a required slot: retiring it needs a named approver");
     return { ok: true, kind: "retired", payload: { id: a.id, reason: a.reason.trim(), ...(a.waiver_approver ? { waiver_approver: a.waiver_approver } : {}), by } };
   }
 

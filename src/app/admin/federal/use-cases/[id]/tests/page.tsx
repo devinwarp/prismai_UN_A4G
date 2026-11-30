@@ -19,6 +19,7 @@ import { card } from "../../../_components/ui";
 import { TestgenPanel } from "./TestgenPanel";
 import { ParamsPanel, TestSetEditor } from "./TestSetEditor";
 import { replayGen, testgenModel, verifyGen } from "@/lib/un/testgen";
+import { gapTargets } from "@/lib/un/testgen-focus";
 import { loadGenLog } from "@/lib/un/testgen-store";
 
 export const metadata: Metadata = { title: "Pilot tests and parameters", robots: { index: false, follow: false } };
@@ -58,6 +59,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
         <>
           {need.sop && <p className="mt-4 max-w-[74ch] text-sm text-ink-soft">Create the test set, then use Testgen for each task below. Accept a normal-output case and an authority case for each task, then approve the set and the verdict parameters before running Pilot.</p>}
           <TestSetEditor
+            key={`set-${current.name}`}
             useCaseId={id}
             profile={current.name}
             state={state}
@@ -68,8 +70,11 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
             mayEdit={mayEdit}
             mayApprove={mayApprove}
             userId={user.id}
+            mayPropose={mayPropose}
           />
           <TestgenPanel
+            key={`gen-${current.name}`}
+            gapTargets={gapTargets(review(state, need.required).gaps)}
             useCaseId={id}
             profile={current.name}
             state={replayGen(glog, state.blueprints)}
@@ -81,6 +86,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
             storeError={genError}
           />
           <ParamsPanel
+            key={`params-${current.name}`}
             useCaseId={id}
             profile={current.name}
             state={pstate}
