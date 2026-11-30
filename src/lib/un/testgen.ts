@@ -130,6 +130,8 @@ export interface GenCase {
   model: string;
   /** True when the case survived only after the one repair call (testgen repair pass); absent on first-round cases and on old entries. */
   repaired?: true;
+  /** Set when the case was adopted from the shared library (library.ts) rather than written for this profile. */
+  adopted_from?: { entry: string; case: string; country: string; entity: string };
 }
 
 /** `round: 2` marks a rejection by the repair call (the case failed again); absent means the first round (and old entries). */

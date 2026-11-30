@@ -31,6 +31,7 @@ import { AddEntity, EntityTools } from "../goals/EntityAdmin";
 import { EntityCountry, LinkEntity } from "../goals/EntityCountry";
 import { CountryPanel } from "../country/CountryPanel";
 import { TargetsEditor } from "../use-cases/[id]/targets/TargetsEditor";
+import { LibraryPanel } from "../library/LibraryPanel";
 import ImportCsv from "../_components/ImportCsv";
 import SopIntake from "../_components/SopIntake";
 import AutomationConfirm, { type AutomationRow } from "./AutomationConfirm";
@@ -226,6 +227,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
                 state={storeError ? EMPTY_TARGETS : replayTargets(log)} chain={verifyTargets(log)} approvers={pickApprovers}
                 mayEdit={perms.can("scenario.edit", pick.id)} mayApprove={perms.can("scenario.approve", pick.id)} userId={user.id} storeError={storeError} />
             )}
+            {pick && pickGoals && <LibraryPanel key={`lib-${pick.id}`} useCaseId={pick.id} kind="targets" goals={pickGoals.goals} mayAdopt={perms.can("scenario.edit", pick.id)} />}
           </div>
         </SetupSection>
 

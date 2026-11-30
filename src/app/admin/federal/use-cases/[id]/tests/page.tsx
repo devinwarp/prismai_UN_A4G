@@ -17,6 +17,7 @@ import { DEFAULT_PARAMS, FLOORS, replayParams, verifyParams } from "@/lib/un/ver
 import LangShell, { T, TV } from "../../../_components/Lang";
 import { card } from "../../../_components/ui";
 import { TestgenPanel } from "./TestgenPanel";
+import { LibraryPanel } from "../../../library/LibraryPanel";
 import { ParamsPanel, TestSetEditor } from "./TestSetEditor";
 import { replayGen, testgenModel, verifyGen } from "@/lib/un/testgen";
 import { gapTargets } from "@/lib/un/testgen-focus";
@@ -85,6 +86,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
             mayEdit={mayEdit}
             storeError={genError}
           />
+          <LibraryPanel key={`lib-${current.name}`} useCaseId={id} kind="tests" profile={current.name} mayAdopt={mayPropose} />
           <ParamsPanel
             key={`params-${current.name}`}
             useCaseId={id}
