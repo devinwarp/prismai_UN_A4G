@@ -6,7 +6,7 @@ import { searchChunks } from "./kb";
 import { extractSkill, loadSop } from "./sop-kb";
 import { profilesOf } from "./sop/data";
 import { fieldsOf, relatedChunks } from "./test-derive";
-import { appendGenLogTo, loadGenLogFrom, testgenModel, type ChatFn, type Ctx, type GateInfo, type GenEntry, type GenScenario, type SopLine } from "./testgen";
+import { appendGenLogTo, loadGenLogFrom, testgenModel, type ChatFn, type Ctx, type FocusFamily, type GateInfo, type GenEntry, type GenScenario, type SopLine } from "./testgen";
 import { taskPassages, type SopTestContext } from "./sop-test-context";
 
 export const loadGenLog = (orgId: string, useCaseId: string, profile: string) => loadGenLogFrom(createAdminClient(), orgId, useCaseId, profile);
@@ -20,7 +20,7 @@ const FEE_TASK = /fee|payment|amount/i;
 
 export type Built = { ok: true; scenario: GenScenario; skill: string; lines: SopLine[]; ctx: Ctx } | { ok: false; error: string; status: number };
 
-export function buildSopScenario(sopId: string, sop: SopTestContext, task: string, existingIds: Set<string>): Built {
+export function buildSopScenario(sopId: string, sop: SopTestContext, task: string, existingIds: Set<string>, focus?: FocusFamily): Built {
   const job = sop.profile;
   const t = job.tasks.find((item) => item.id === task);
   if (!t) return { ok: false, error: `"${task}" is not assigned to ${job.name}`, status: 400 };
@@ -37,6 +37,7 @@ export function buildSopScenario(sopId: string, sop: SopTestContext, task: strin
     profile: job.name, task, skill_id: `${sop.skill.name}@${sop.skill.sha256.slice(0, 12)}`, risk, gates,
     // what the task's result looks like, read from the SOP's own text for the task: tests assert only on it
     contract: sop.contractFor(task),
+    ...(focus ? { focus } : {}),
   };
   return { ok: true, scenario, skill: sop.skill.markdown,
     lines, ctx: { scenario, chunkIds: new Set(lines.map((line) => line.chunk_id)), profileTasks: job.tasks.map((item) => item.id),

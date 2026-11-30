@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { tr } from "@/lib/un/i18n/dict";
 import type { GenState } from "@/lib/un/testgen";
+import type { FocusFamily } from "@/lib/un/testgen-focus";
 import { useLang } from "../../../_components/Lang";
 import { btnGhost, btnPrimary, card, field } from "../../../_components/ui";
 
@@ -11,8 +12,10 @@ type Chain = { ok: boolean };
 
 /** AI-generated test cases for one job profile: generate for a task, then approve or reject each proposal. A proposal
  * is not part of the test set until a person approves it; the set is then approved and locked as before. */
-export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, mayPropose, mayEdit, storeError }: {
+export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, mayPropose, mayEdit, storeError, gapTargets = [] }: {
   useCaseId: string; profile: string; state: GenState; chain: Chain; tasks: { id: string; title: string }[]; model: string; mayPropose: boolean; mayEdit: boolean;
+  /** What the test set still lacks: a task, and the one required kind of test it is missing (null: the ordinary batch). */
+  gapTargets?: { task: string; family: FocusFamily | null }[];
   /** Set when the proposal log cannot be read (for example the migration is not applied). */
   storeError?: string | null;
 }) {
@@ -33,6 +36,35 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
     router.refresh();
   };
   const last = state.runs[state.runs.length - 1];
+  // What is still to generate: a coverage gap with no proposal of that kind waiting for a decision (generating again would only pile up duplicates).
+  const waiting = state.proposals.filter((p) => p.status === "proposed");
+  const isWaiting = (t: { task: string; family: FocusFamily | null }) => waiting.some((p) => p.case.input.task === t.task && (t.family === null || p.case.family === t.family));
+  const pending = gapTargets.filter((t) => !isWaiting(t) && tasks.some((x) => x.id === t.task));
+  const labelOf = (t: { task: string; family: FocusFamily | null }) => (t.family === "authority" ? `${t.task} ${tr(lang, "tg.fam.authority", "authority test")}` : t.family === "happy_path" ? `${t.task} ${tr(lang, "tg.fam.happy", "normal-output test")}` : t.task);
+  type Step = { task: string; label: string; state: "waiting" | "running" | "done" | "failed"; note?: string };
+  const [steps, setSteps] = useState<Step[] | null>(null);
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  // One request per task, one after another: a task takes two or more model calls, and the server pauses a few seconds between runs. It stops at the first failure and keeps what was done.
+  const generateAll = async () => {
+    setBusy(true); setError(null);
+    const list: Step[] = pending.map((t) => ({ task: t.task, label: labelOf(t), state: "waiting" }));
+    const mark = (i: number, patch: Partial<Step>) => { list[i] = { ...list[i], ...patch }; setSteps([...list]); };
+    setSteps([...list]);
+    for (let i = 0; i < list.length; i++) {
+      mark(i, { state: "running" });
+      let tries = 0;
+      for (;;) {
+        const res = await fetch(`/api/admin/un/use-cases/${useCaseId}/testgen`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile, action: "generate", task: list[i].task, ...(pending[i].family ? { family: pending[i].family } : {}) }) });
+        const d = (await res.json().catch(() => ({}))) as { error?: string; cases?: number };
+        if (res.status === 429 && tries < 5 && /moments ago/.test(d.error ?? "")) { tries++; await sleep((Number(res.headers.get("Retry-After")) || 3) * 1000 + 500); continue; }
+        if (!res.ok) { mark(i, { state: "failed", note: d.error ?? tr(lang, "tg.failed", "The request failed.") }); setBusy(false); router.refresh(); return; }
+        mark(i, { state: "done", note: `${d.cases ?? 0} ${tr(lang, "tg.kept", "cases kept")}` });
+        break;
+      }
+    }
+    setBusy(false);
+    router.refresh();
+  };
   // a fixed locale and zone, so the server and the browser render the same text
   const when = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(iso));
   const newestFirst = [...state.proposals].sort((a, b) => b.generated_at.localeCompare(a.generated_at));
@@ -56,11 +88,26 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
             </select>
           </div>
           <button type="button" className={btnPrimary} disabled={busy || !task || !chain.ok || !!storeError} onClick={() => send({ action: "generate", task })}>{busy ? tr(lang, "tg.working", "Working...") : tr(lang, "tg.generate", "Generate cases")}</button>
+          <button type="button" className={btnGhost} disabled={busy || pending.length === 0 || !chain.ok || !!storeError} onClick={generateAll}>
+            {pending.length === 0 ? tr(lang, "tg.all.none", "No pending tasks") : `${tr(lang, "tg.all", "Generate for all pending tasks")} (${pending.length}: ${pending.map(labelOf).join(", ")})`}
+          </button>
         </div>
       ) : (
         <p className="mt-3 text-sm font-medium">{tr(lang, "tg.readonly", "Read only. Generating cases needs the scenario propose permission.")}</p>
       )}
       {error && <p role="alert" className="mt-2 text-sm" style={{ color: "var(--color-v-nogo)" }}>{error}</p>}
+      {steps && (
+        <ul className="mt-3 space-y-1 text-sm" role="status" aria-live="polite">
+          {steps.map((s) => (
+            <li key={s.label}>
+              <span className="font-mono" dir="ltr">{s.label}</span>{" "}
+              {s.state === "waiting" ? tr(lang, "tg.step.waiting", "waiting") : s.state === "running" ? tr(lang, "tg.step.running", "generating...") : s.state === "done" ? tr(lang, "tg.step.done", "done") : tr(lang, "tg.step.failed", "failed")}
+              {s.note ? `: ${s.note}` : ""}
+            </li>
+          ))}
+          <li className="text-xs text-ink-soft">{tr(lang, "tg.step.next", "Generated cases are proposals. Approve the good ones into the test set below.")}</li>
+        </ul>
+      )}
 
       {last && (
         <div className="mt-4 rounded-lg border border-line px-3 py-2 text-sm" role="status">
@@ -105,18 +152,19 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
             <p className="mt-1 text-xs text-ink-soft">{tr(lang, "tg.gate", "Gates")}: {c.gates.length ? c.gates.join(", ") : tr(lang, "tg.nogate", "none")} · {tr(lang, "tg.cite", "Citations")}: <span className="font-mono" dir="ltr">{c.citations.join(", ")}</span></p>
             <p className="mt-1 text-xs text-ink-soft">{tr(lang, "tg.why", "Why")}: {c.rationale}</p>
             <p className="mt-1 text-xs font-medium" role="status">{status(st)}{st === "rejected" && reject_reason ? `: ${reject_reason}` : ""}</p>
-            {st === "proposed" && mayEdit && (
+            {(st === "proposed" || st === "accepted") && mayEdit && (
               <div className="mt-2">
                 {rejecting === c.id ? (
                   <>
                     <label className="block text-sm font-medium" htmlFor={`tg-why-${c.id}`}>{tr(lang, "tg.rejwhy", "Why is it rejected?")}</label>
+                    {st === "accepted" && <p className="text-xs text-ink-soft">{tr(lang, "tg.rejaccepted", "This case is already in the test set. Rejecting it takes it out of the set, and the set then needs approving again.")}</p>}
                     <input id={`tg-why-${c.id}`} className={field} value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} />
                     <button type="button" className={`${btnGhost} mt-2`} disabled={busy || why.trim().length < 3} onClick={() => send({ action: "reject", case_id: c.id, reason: why })}>{tr(lang, "tg.reject.go", "Reject case")}</button>
                   </>
                 ) : (
                   <div className="flex gap-2">
-                    <button type="button" className={btnPrimary} disabled={busy} onClick={() => send({ action: "accept", case_id: c.id })}>{tr(lang, "tg.approve", "Approve into the test set")}</button>
-                    <button type="button" className={btnGhost} disabled={busy} onClick={() => setRejecting(c.id)}>{tr(lang, "tg.reject", "Reject")}</button>
+                    {st === "proposed" && <button type="button" className={btnPrimary} disabled={busy} onClick={() => send({ action: "accept", case_id: c.id })}>{tr(lang, "tg.approve", "Approve into the test set")}</button>}
+                    <button type="button" className={btnGhost} disabled={busy} onClick={() => setRejecting(c.id)}>{st === "accepted" ? tr(lang, "tg.reject.acc", "Reject and take out of the test set") : tr(lang, "tg.reject", "Reject")}</button>
                   </div>
                 )}
               </div>

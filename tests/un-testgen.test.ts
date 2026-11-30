@@ -6,9 +6,9 @@ import { DOCS, RECORDS, TODAY } from "../src/lib/un/fixtures-uc02.ts";
 import { loadSop } from "../src/lib/un/sop-kb.ts";
 import { deriveTests } from "../src/lib/un/test-derive.ts";
 import { profilesOf } from "../src/lib/un/sop/data.ts";
-import { appendTest, plan, replayTestSet, verifyTest, type TestEntry } from "../src/lib/un/test-sets.ts";
+import { appendTest, plan, replayTestSet, review, verifyTest, type TestEntry } from "../src/lib/un/test-sets.ts";
 import {
-  appendGen, appendGenLogTo, blueprintOf, buildGeneratorPrompt, buildRepairPrompt, checkExpectation, coverageGaps, cooldownLeft, describeStoreError, generate, refusalFor, loadGenLogFrom, minCases, parseGenerated, replayGen, riskClass,
+  acceptedBlueprint, appendGen, appendGenLogTo, blueprintOf, FOCUS_MIN, gapFamily, gapTargets, buildGeneratorPrompt, buildRepairPrompt, checkExpectation, coverageGaps, cooldownLeft, describeStoreError, generate, refusalFor, loadGenLogFrom, minCases, parseGenerated, replayGen, riskClass,
   TESTGEN_DEFAULT_MODEL, testgenModel, validateCase, verifyGen, type Ctx, type GenScenario,
 } from "../src/lib/un/testgen.ts";
 
@@ -417,4 +417,87 @@ test("repair: the route logs the calls and the repair and keeps the cooldown and
 
 test("the generate route sets maxDuration, like the pilot routes (a repaired run makes two model calls)", () => {
   assert.match(readFileSync("src/app/api/admin/un/use-cases/[id]/testgen/route.ts", "utf8"), /export const maxDuration = 300;/);
+});
+
+// ---- rejecting a proposal after it was accepted into the set --------------------------------------------------
+
+test("an accepted proposal can be rejected with a reason: its test is retired and the proposal shows as rejected", () => {
+  const g = parseGenerated(reply(good("fee-late"), good("fee-ontime")), ctx());
+  const gen = [appendGen(null, "generated", "x", { scenario_id: "s", model: "m/test", prompt_hash: "h", cases: g.cases, rejected: [], gaps: [], refused: null }, "2026-11-21T10:00:00.000Z")];
+  const required = deriveTests({ sopId: SOP, profile: FP, chunks, flags: Object.fromEntries(profilesOf(SOP)!.flatMap((p) => p.tasks.map((t) => [t.id, { client_facing: t.flags.client_facing }]))) });
+  const tlog: TestEntry[] = [];
+  const created = plan(replayTestSet(tlog), required, { type: "create", profile: FP, sop_id: SOP, required }, "system");
+  assert.ok(created.ok);
+  if (created.ok) tlog.push(appendTest(null, created.kind, "system", created.payload, "2026-11-21T09:00:00.000Z"));
+  const prop = replayGen(gen, replayTestSet(tlog).blueprints).proposals[0].case;
+  const added = plan(replayTestSet(tlog), required, { type: "add", blueprint: blueprintOf(prop) }, "u");
+  assert.ok(added.ok);
+  if (added.ok) tlog.push(appendTest(tlog[tlog.length - 1], added.kind, "u", added.payload, "2026-11-21T10:05:00.000Z"));
+
+  // accepted: the active test of this case is found; an unrelated case has none
+  const set = replayTestSet(tlog);
+  assert.equal(acceptedBlueprint(set.blueprints, prop.id)?.gen?.case_id, prop.id);
+  assert.equal(acceptedBlueprint(set.blueprints, "no-such-case"), undefined);
+
+  // reject it after accepting: a reason is needed, the test is retired, the log records the rejection
+  const noReason = plan(set, required, { type: "retire", id: acceptedBlueprint(set.blueprints, prop.id)!.id, reason: "" }, "u");
+  assert.equal(noReason.ok, false, "a reason is required");
+  const retire = plan(set, required, { type: "retire", id: acceptedBlueprint(set.blueprints, prop.id)!.id, reason: "Rejected after approval: the fee is wrong" }, "u");
+  assert.ok(retire.ok, retire.ok ? "" : retire.error);
+  if (retire.ok) tlog.push(appendTest(tlog[tlog.length - 1], retire.kind, "u", retire.payload, "2026-11-21T11:00:00.000Z"));
+  gen.push(appendGen(gen[0], "rejected", "u", { case_id: prop.id, reason: "the fee is wrong", retired_from_set: true }, "2026-11-21T11:00:01.000Z"));
+  const after = replayTestSet(tlog);
+  assert.equal(acceptedBlueprint(after.blueprints, prop.id), undefined, "it no longer counts in the set");
+  assert.equal(replayGen(gen, after.blueprints).proposals[0].status, "rejected", "it shows as rejected, not as still in the set");
+  assert.equal(verifyGen(gen).ok, true);
+  assert.equal(verifyTest(tlog).ok, true);
+});
+
+test("a gap line maps to the one required kind of test it stands for, and a task missing only one kind gets a focused request", () => {
+  assert.equal(gapFamily({ slot: "sop:T17:authority" }), "authority");
+  assert.equal(gapFamily({ slot: "sop:T04:happy_path" }), "happy_path");
+  assert.equal(gapFamily({ slot: "client_facing:T04" }), null);
+  const gaps = [
+    { slot: "sop:T17:authority", task: "T17" },
+    { slot: "sop:T18:authority", task: "T18" },
+    { slot: "sop:T06:happy_path", task: "T06" }, { slot: "sop:T06:authority", task: "T06" },
+    { slot: "sop:T09:authority", task: "T09" }, { slot: "client_facing:T09", task: "T09" },
+    { slot: "x", task: null },
+  ];
+  assert.deepEqual(gapTargets(gaps), [
+    { task: "T17", family: "authority" }, { task: "T18", family: "authority" },
+    { task: "T06", family: null }, { task: "T09", family: null },
+  ], "both kinds missing, or another gap too, gets the ordinary batch");
+  assert.deepEqual(gapTargets([]), []);
+});
+
+test("a focused request asks for one kind of case and is complete when that kind came back", () => {
+  const s = { ...scenario(), context_hash: "abc", focus: "authority" as const };
+  const p = buildGeneratorPrompt(s, "SKILL", s.risk, s.gates, []);
+  assert.match(p.user, /Write ONLY authority cases/);
+  assert.equal(JSON.parse(p.user).minimum, FOCUS_MIN, "a small batch, not the risk-based minimum");
+  assert.doesNotMatch(buildGeneratorPrompt({ ...s, focus: undefined }, "SKILL", s.risk, s.gates, []).user, /Write ONLY/);
+  const happy = [{ family: "happy_path", gates: [] }] as never;
+  const authority = [{ family: "authority", gates: [] }] as never;
+  assert.deepEqual(coverageGaps(s, happy).map((g) => g.message), ["A test of a pre-inference authority block is required"]);
+  assert.deepEqual(coverageGaps(s, authority), [], "no gate or batch-size gaps for a focused request");
+  assert.deepEqual(coverageGaps({ ...s, focus: "happy_path" }, happy), []);
+});
+
+test("rejecting the only test of a required slot needs no named approver: the slot becomes a coverage gap until a replacement is accepted", () => {
+  const required = deriveTests({ sopId: SOP, profile: FP, chunks, flags: Object.fromEntries(profilesOf(SOP)!.flatMap((p) => p.tasks.map((t) => [t.id, { client_facing: t.flags.client_facing }]))) });
+  const tlog: TestEntry[] = [];
+  const created = plan(replayTestSet(tlog), required, { type: "create", profile: FP, sop_id: SOP, required }, "system");
+  assert.ok(created.ok);
+  if (created.ok) tlog.push(appendTest(null, created.kind, "system", created.payload, "2026-11-21T09:00:00.000Z"));
+  const set = replayTestSet(tlog);
+  const only = set.blueprints[0];
+  const refused = plan(set, required, { type: "retire", id: only.id, reason: "not needed" }, "u");
+  assert.equal(refused.ok, false, "a plain retire of the only test for a required slot still needs a named approver");
+  assert.match(refused.ok ? "" : refused.error, /named approver/);
+  const rejected = plan(set, required, { type: "retire", id: only.id, reason: "Rejected after approval: wrong", allow_gap: true }, "u");
+  assert.ok(rejected.ok, rejected.ok ? "" : rejected.error);
+  if (rejected.ok) tlog.push(appendTest(tlog[tlog.length - 1], rejected.kind, "u", rejected.payload, "2026-11-21T10:00:00.000Z"));
+  const gaps = review(replayTestSet(tlog), required).gaps;
+  assert.ok(gaps.some((g) => g.slot === only.slot), "the slot shows as a gap, so the set cannot be approved until it is covered again");
 });

@@ -6,7 +6,7 @@ import { appendTestLog, loadTestLog, requiredFor } from "@/lib/un/test-set-store
 import { appendTest, plan, replayTestSet, verifyTest } from "@/lib/un/test-sets";
 import { metered } from "@/lib/un/cost";
 import { loadPilots } from "@/lib/un/pilot-store";
-import { appendGen, blueprintOf, cooldownLeft, describeStoreError, generate, planRuling, replayGen, verifyGen } from "@/lib/un/testgen";
+import { acceptedBlueprint, appendGen, blueprintOf, cooldownLeft, describeStoreError, FOCUS_FAMILIES, generate, type FocusFamily, planRuling, replayGen, verifyGen } from "@/lib/un/testgen";
 import { appendGenLog, buildScenario, buildSopScenario, defaultChat, loadGenLog } from "@/lib/un/testgen-store";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -84,7 +84,9 @@ export async function POST(request: Request, { params }: Ctx) {
   if (act === "generate") {
     const task = text(b.task, 32);
     const existing = new Set(gstate.proposals.map((p) => p.case.id));
-    const built = need.sop ? buildSopScenario(need.sopId, need.sop, task, existing) : buildScenario(need.sopId, profile, task, existing);
+    // `family` asks for ONE required kind of test (the gap a person is looking at) instead of the whole batch; only for an SOP profile
+    const family = (FOCUS_FAMILIES as readonly string[]).includes(String(b.family)) ? (b.family as FocusFamily) : undefined;
+    const built = need.sop ? buildSopScenario(need.sopId, need.sop, task, existing, family) : buildScenario(need.sopId, profile, task, existing);
     if (!built.ok) return NextResponse.json({ error: built.error }, { status: built.status });
     // generation is a slow, paid call: one at a time per profile, and not again straight after a logged run
     const key = `${id}:${profile}`;
@@ -97,7 +99,7 @@ export async function POST(request: Request, { params }: Ctx) {
     // what the generation used (the model calls and tokens, repair call included) is kept with the run, for the cost ledger
     try { const m = await metered(() => generate(defaultChat(built.ctx.model), built.scenario, built.skill, built.lines, built.ctx)); g = m.result; usage = m.usage; } finally { running.delete(key); }
     if (g.refused) return NextResponse.json({ error: g.refused }, { status: 422 });
-    const fail = await writeGen("generated", { scenario_id: built.scenario.id, model: built.ctx.model, prompt_hash: g.prompt_hash, calls: g.calls, usage, repair: g.repair, cases: g.cases, rejected: g.rejected, gaps: g.gaps, refused: null });
+    const fail = await writeGen("generated", { scenario_id: built.scenario.id, ...(family && need.sop ? { focus: family } : {}), model: built.ctx.model, prompt_hash: g.prompt_hash, calls: g.calls, usage, repair: g.repair, cases: g.cases, rejected: g.rejected, gaps: g.gaps, refused: null });
     if (fail) return fail;
     return NextResponse.json({ ok: true, model: built.ctx.model, cases: g.cases.length, calls: g.calls, repair: g.repair, rejected: g.rejected, gaps: g.gaps });
   }
@@ -133,13 +135,26 @@ export async function POST(request: Request, { params }: Ctx) {
   const caseId = text(b.case_id, 120);
   const prop = gstate.proposals.find((p) => p.case.id === caseId);
   if (!prop) return bad("No such proposal");
-  if (prop.status !== "proposed") return bad(`This proposal is already ${prop.status}`);
+  // an accepted proposal can still be rejected, with a reason, until a pilot has run: its test is retired from the set (so the set needs approving again) and the rejection is logged
+  if (prop.status !== "proposed" && !(act === "reject" && prop.status === "accepted")) return bad(`This proposal is already ${prop.status}`);
 
   if (act === "reject") {
     const reason = text(b.reason, 500);
     if (reason.length < 3) return bad("Rejecting a proposal needs a reason");
-    const fail = await writeGen("rejected", { case_id: caseId, reason });
-    return fail ?? NextResponse.json({ ok: true });
+    let retired = false;
+    if (prop.status === "accepted") {
+      const bp = acceptedBlueprint(tstate.blueprints, caseId);
+      if (bp) {
+        const rp = plan(tstate, need.required, { type: "retire", id: bp.id, reason: `Rejected after approval: ${reason}`, allow_gap: true }, who.id);
+        if (!rp.ok) return NextResponse.json({ error: `The test stays in the set: ${rp.error}` }, { status: 409 });
+        const re = appendTest(tlog[tlog.length - 1] ?? null, rp.kind, actor, rp.payload, new Date().toISOString());
+        const rerr = await appendTestLog(who.org_id!, id, profile, re);
+        if (rerr) return NextResponse.json({ error: /duplicate|unique/i.test(rerr) ? "Someone else changed the test set just now; reload and try again" : rerr }, { status: /duplicate|unique/i.test(rerr) ? 409 : 500 });
+        retired = true;
+      }
+    }
+    const fail = await writeGen("rejected", { case_id: caseId, reason, ...(retired ? { retired_from_set: true } : {}) });
+    return fail ?? NextResponse.json({ ok: true, retired, needs_reapproval: retired });
   }
 
   if (need.sop ? prop.case.input.kind !== "sop" || prop.case.input.context_hash !== need.sop.hash : prop.case.input.kind === "sop") {
