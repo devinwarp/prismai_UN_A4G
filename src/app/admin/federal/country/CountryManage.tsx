@@ -26,6 +26,24 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
   const [docs, setDocs] = useState<Doc[]>([]);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [people, setPeople] = useState<{ country: string; text: string; list: string[]; tone: "ok" | "warn" } | null>(null);
+  const [making, setMaking] = useState<string | null>(null);
+
+  type PeopleOut = { ok?: boolean; blocked?: string; error?: string; created?: { name: string; email: string; job_title: string; label: string }[]; failed?: { label: string; error: string }[]; mail?: { sent: boolean; reason?: string; to?: string }; credentials?: { name: string; email: string; label: string; password?: string | null }[] };
+  // Creates what the country still lacks: only positions nobody holds. The passwords go to the host's copy address; they are shown here only if that email did not go out.
+  const makePeople = async (c: ManagedCountry) => {
+    setMaking(c.id); setPeople(null);
+    const res = await fetch("/api/admin/un/country/people", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country: c.id }) });
+    const d = (await res.json().catch(() => ({}))) as PeopleOut;
+    setMaking(null);
+    if (d.blocked || (!res.ok && d.error)) { setPeople({ country: c.id, text: d.blocked ?? d.error ?? "", list: [], tone: "warn" }); return; }
+    const made = d.created ?? [];
+    const lines = made.map((p) => `${p.label}: ${p.name}, ${p.email}`);
+    if (!made.length) { setPeople({ country: c.id, text: tr(lang, "cn.pp.none", "Nobody is missing: every position already has a person."), list: [], tone: "ok" }); return; }
+    const mail = d.mail?.sent ? `${tr(lang, "cn.pp.mailed", "The temporary passwords were emailed to")} ${d.mail.to}.` : `${tr(lang, "cn.pp.notmailed", "The email did not go out")}: ${d.mail?.reason ?? ""}`;
+    const shown = (d.credentials ?? []).map((p) => `${p.name} (${p.email}): ${p.password ?? "-"}`);
+    setPeople({ country: c.id, text: `${made.length} ${tr(lang, "cn.pp.created", "people created")}. ${mail}${d.failed?.length ? ` ${d.failed.length} ${tr(lang, "cn.pp.failed", "failed")}: ${d.failed.map((f) => `${f.label} (${f.error})`).join("; ")}` : ""}`, list: [...lines, ...(shown.length ? [tr(lang, "cn.pp.once", "Temporary passwords, shown once:"), ...shown] : [])], tone: d.failed?.length ? "warn" : "ok" });
+  };
 
   const open = (c: ManagedCountry) => {
     setEdit(c.id); setDocsFor(null); setSaved(null);
@@ -67,6 +85,9 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
               <span className={chip}>{c.custom ? tr(lang, "cn.m.created", "Created here") : tr(lang, "cn.m.builtin", "Built in")}</span>
               <span className="ms-auto flex flex-wrap gap-2">
                 <button type="button" className={btnGhost} disabled={busy} onClick={() => (edit === c.id ? setEdit(null) : open(c))} aria-expanded={edit === c.id}>{tr(lang, "cn.m.edit", "Edit")}</button>
+                <button type="button" className={btnGhost} disabled={busy || making !== null} onClick={() => void makePeople(c)} title={tr(lang, "cn.pp.hint", "Creates a person, with a fictitious name and a temporary login, for each position that has nobody. Pressing it again creates nothing new.")}>
+                  {making === c.id ? tr(lang, "tg.working", "Working...") : tr(lang, "cn.pp.go", "Create the missing people")}
+                </button>
                 {c.custom && <button type="button" className={btnGhost} disabled={busy} onClick={() => void openDocs(c)} aria-expanded={docsFor === c.id}>{tr(lang, "cn.m.docs", "Replace policy documents")}</button>}
                 <button
                   type="button"
@@ -79,6 +100,12 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
                 </button>
               </span>
             </div>
+            {people?.country === c.id && (
+              <div className="mt-2 rounded-lg border border-line px-3 py-2 text-sm" role="status" style={people.tone === "warn" ? { borderColor: "var(--color-v-nogo)" } : undefined}>
+                <p>{people.text}</p>
+                {people.list.length > 0 && <ul className="mt-1 list-disc ps-5 text-xs text-ink-soft" dir="ltr">{people.list.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+              </div>
+            )}
 
             {edit === c.id && (
               <div className="mt-3 rounded-lg bg-paper-deep p-3">
