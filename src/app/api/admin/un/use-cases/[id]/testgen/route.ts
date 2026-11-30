@@ -101,6 +101,15 @@ export async function POST(request: Request, { params }: Ctx) {
     if (g.refused) return NextResponse.json({ error: g.refused }, { status: 422 });
     const fail = await writeGen("generated", { scenario_id: built.scenario.id, ...(family && need.sop ? { focus: family } : {}), model: built.ctx.model, prompt_hash: g.prompt_hash, calls: g.calls, usage, repair: g.repair, cases: g.cases, rejected: g.rejected, gaps: g.gaps, refused: null });
     if (fail) return fail;
+    // the run is logged either way, but "0 proposed" is not a success: say why nothing was kept (a refused model call is the usual reason)
+    if (!g.cases.length) {
+      const why = g.rejected.find((r) => r.index === -1)?.reason ?? g.rejected.slice(0, 2).map((r) => r.reason).join("; ") ?? "";
+      const call = g.rejected.some((r) => r.index === -1 && /model call failed/.test(r.reason));
+      // a refusal names the host's account: the screen gets the plain reason, the log keeps the detail
+      const refused = call && /40[13]|not authori[sz]ed|access denied|invalid api key/i.test(why);
+      const message = refused ? `The model provider refused the request: the key set on the host is not allowed to use ${built.ctx.model}. Whoever manages the host key must allow that model, or TESTGEN_MODEL must name one the key can use.` : `No test cases were kept${why ? `: ${why}` : ""}`.slice(0, 400);
+      return NextResponse.json({ error: message, model: built.ctx.model, rejected: g.rejected, gaps: g.gaps }, { status: call ? 502 : 422 });
+    }
     return NextResponse.json({ ok: true, model: built.ctx.model, cases: g.cases.length, calls: g.calls, repair: g.repair, rejected: g.rejected, gaps: g.gaps });
   }
 

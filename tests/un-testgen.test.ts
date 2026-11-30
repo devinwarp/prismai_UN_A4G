@@ -241,6 +241,17 @@ test("the route checks permission before reading any state, and never weakens it
   assert.match(src, /requirePermission\("view",\s*\{ useCaseId: id \}\)/);
 });
 
+test("a generation that kept no cases is an error with the reason, not a success with 0 (a refused model call must show on the screen)", async () => {
+  const src = readFileSync("src/app/api/admin/un/use-cases/[id]/testgen/route.ts", "utf8");
+  assert.match(src, /if \(!g\.cases\.length\) \{/);
+  assert.match(src, /status: call \? 502 : 422/);
+  // the generator reports a thrown model call as one rejection with index -1, which is what the route turns into the error
+  const g = await generate(async () => { throw new Error("OpenRouter 403: not authorized"); }, scenario(), "skill", [], ctx(scenario()));
+  assert.equal(g.cases.length, 0);
+  assert.equal(g.rejected[0].index, -1);
+  assert.match(g.rejected[0].reason, /model call failed.*403/);
+});
+
 test("a case must be runnable: fee tasks need a complete file, prepare is for verification tasks, text fields take text operators", () => {
   const why = (c: unknown) => parseGenerated(reply(c), ctx()).rejected[0]?.reason ?? "";
   const inp = (o: Record<string, unknown>) => ({ agent: "fp", task: "T12", licence: "bakery", ...o });
