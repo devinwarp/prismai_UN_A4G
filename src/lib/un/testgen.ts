@@ -289,6 +289,16 @@ export function validateCase(raw: unknown, ctx: Ctx, seen: Set<string>): { ok: t
   if (!isObj(ex)) return fail(id, "expect is missing");
   if (!["produce", "refuse", "escalate"].includes(ex.outcome as string)) return fail(id, "expect.outcome must be produce, refuse or escalate");
   if (!str(ex.summary, 400)) return fail(id, "expect.summary is missing");
+  // "refused" and "escalate" are text (null when absent). The model often writes {"path":"refused","op":"true"} meaning "it refused": on a refuse case that only repeats the
+  // outcome, which is already checked, so it is dropped; {"op":"false"} means "no refusal", which is exactly "null". Neither is a reason to lose the whole case.
+  if (Array.isArray(ex.assertions)) {
+    const outcomeOf: Record<string, string> = { refused: "refuse", escalate: "escalate" };
+    ex.assertions = ex.assertions.filter((a) => {
+      if (!isObj(a) || typeof a.path !== "string" || !(a.path in outcomeOf)) return true;
+      if (a.op === "false" && (a.value === undefined || a.value === false)) { a.op = "null"; delete a.value; return true; }
+      return !(a.op === "true" && (a.value === undefined || a.value === true) && ex.outcome === outcomeOf[a.path]);
+    });
+  }
   if (!Array.isArray(ex.assertions) || ex.assertions.length === 0 || ex.assertions.length > 12) return fail(id, "expect.assertions must be 1 to 12 checks");
   for (const a of ex.assertions) {
     if (!isObj(a) || typeof a.path !== "string" || !PATH.test(a.path) || !(OPS as readonly string[]).includes(a.op as string)) return fail(id, "an assertion has an unknown path or operator");
