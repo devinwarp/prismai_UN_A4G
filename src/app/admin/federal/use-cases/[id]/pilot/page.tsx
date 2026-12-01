@@ -19,6 +19,7 @@ import { AgentLine } from "./AgentLine";
 import { GeneratedCases } from "./GeneratedCases";
 import { GoalReview } from "./GoalReview";
 import { RunPilot } from "./PilotControls";
+import { CostSection } from "../CostSection";
 import { SopPilotControls } from "./SopPilotControls";
 import { usesLicensingReference } from "@/lib/un/sop-test-context";
 import { SealLine } from "../../../_components/SealLine";
@@ -155,6 +156,7 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
             )}
             {original?.report.generated && current && <GeneratedCases useCaseId={id} profile={current.name} pilotId={original.id} block={original.report.generated} rulings={rulings} mayRule={mayApproveGoals} />}
             {original && <GoalReview useCaseId={id} profile={current.name} pilotId={original.id} review={review} approvers={approvers} mayRun={mayRun} mayApprove={mayApproveGoals} modelConfigured={!!(process.env.LLM_API_KEY ?? process.env.OPENROUTER_API_KEY)} />}
+            <CostSection orgId={profile.org_id} useCaseId={id} profiles={profiles.map((p) => p.name)} />
           </>
         )}
       </main>

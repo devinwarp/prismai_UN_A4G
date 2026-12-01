@@ -16,6 +16,7 @@ import { loadParamLog } from "@/lib/un/verdict-param-store";
 import { DEFAULT_PARAMS, FLOORS, replayParams, verifyParams } from "@/lib/un/verdict-params";
 import LangShell, { T, TV } from "../../../_components/Lang";
 import { card } from "../../../_components/ui";
+import { CostSection } from "../CostSection";
 import { TestgenPanel } from "./TestgenPanel";
 import { LibraryPanel } from "../../../_components/LibraryPanel";
 import { ParamsPanel, TestSetEditor } from "./TestSetEditor";
@@ -123,6 +124,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
               ))}
             </nav>
             {body}
+            <CostSection orgId={profile.org_id} useCaseId={id} profiles={profiles.map((p) => p.name)} />
           </>
         )}
       </main>

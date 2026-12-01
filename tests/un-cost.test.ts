@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { costOf, emptySnapshot, entryOf, metered, parsePrices, recordModelCall, recordToolCalls, summarise, sumSnapshots, type PriceTable } from "../src/lib/un/cost.ts";
 
@@ -77,4 +78,15 @@ test("the ledger: the gross total counts model calls and tool calls, sums the pr
   const none = summarise([]);
   assert.deepEqual([none.usd, none.gross_calls, none.entries], [null, 0, 0]);
   assert.equal(sumSnapshots(entries.map((e) => e.usage)).total.calls, 17);
+});
+
+test("the cost ledger shows every run with its cost per call, on the tests and pilot pages as well as production, and the hosted generation model is in the price table", () => {
+  const read = (f: string) => readFileSync(f, "utf8");
+  const U = "src/app/admin/federal/use-cases/[id]";
+  const panel = read(`${U}/CostPanel.tsx`);
+  assert.match(panel, /\[\.\.\.ledger\.entries\]\.reverse\(\)/, "every entry is listed, newest first");
+  assert.match(panel, /e\.usd \/ e\.usage\.total\.calls/, "the cost per model call is the run's cost over its calls");
+  for (const page of ["tests", "pilot"]) assert.match(read(`${U}/${page}/page.tsx`), /<CostSection orgId=\{profile\.org_id\} useCaseId=\{id\}/, `${page} page shows the ledger`);
+  assert.match(read(`${U}/CostSection.tsx`), /<Suspense/, "the ledger streams in; it reads every stage's log");
+  assert.ok(Object.hasOwn(parsePrices(JSON.parse(read("data/model-prices.json"))).models, "deepseek/deepseek-v4.1-flash"));
 });
