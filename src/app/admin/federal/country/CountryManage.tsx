@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { tr } from "@/lib/un/i18n/dict";
+import DownloadCredentials from "../_components/DownloadCredentials";
 import { useLang } from "../_components/Lang";
 import { btnGhost, btnPrimary, field } from "../_components/ui";
 
@@ -26,7 +27,7 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
   const [docs, setDocs] = useState<Doc[]>([]);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const [people, setPeople] = useState<{ country: string; text: string; list: string[]; tone: "ok" | "warn" } | null>(null);
+  const [people, setPeople] = useState<{ country: string; text: string; list: string[]; tone: "ok" | "warn"; creds?: { label: string; name: string; job_title: string; email: string; password: string | null }[] } | null>(null);
   const [making, setMaking] = useState<string | null>(null);
   const [sharing, setSharing] = useState<Record<string, boolean>>({});
   const [shareErr, setShareErr] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
     setSharing({ ...sharing, [c.id]: allowed });
   };
 
-  type PeopleOut = { ok?: boolean; blocked?: string; error?: string; created?: { name: string; email: string; job_title: string; label: string }[]; failed?: { label: string; error: string }[]; mail?: { sent: boolean; reason?: string; to?: string }; credentials?: { name: string; email: string; label: string; password?: string | null }[] };
+  type PeopleOut = { ok?: boolean; blocked?: string; error?: string; created?: { name: string; email: string; job_title: string; label: string }[]; failed?: { label: string; error: string }[]; mail?: { sent: boolean; reason?: string; to?: string }; credentials?: { name: string; email: string; label: string; job_title: string; password?: string | null }[] };
   // Creates what the country still lacks: only positions nobody holds. The passwords go to the host's copy address; they are shown here only if that email did not go out.
   const makePeople = async (c: ManagedCountry) => {
     setMaking(c.id); setPeople(null);
@@ -56,7 +57,20 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
     if (!made.length) { setPeople({ country: c.id, text: tr(lang, "cn.pp.none", "Nobody is missing: every position already has a person."), list: [], tone: "ok" }); return; }
     const mail = d.mail?.sent ? `${tr(lang, "cn.pp.mailed", "The temporary passwords were emailed to")} ${d.mail.to}.` : `${tr(lang, "cn.pp.notmailed", "The email did not go out")}: ${d.mail?.reason ?? ""}`;
     const shown = (d.credentials ?? []).map((p) => `${p.name} (${p.email}): ${p.password ?? "-"}`);
-    setPeople({ country: c.id, text: `${made.length} ${tr(lang, "cn.pp.created", "people created")}. ${mail}${d.failed?.length ? ` ${d.failed.length} ${tr(lang, "cn.pp.failed", "failed")}: ${d.failed.map((f) => `${f.label} (${f.error})`).join("; ")}` : ""}`, list: [...lines, ...(shown.length ? [tr(lang, "cn.pp.once", "Temporary passwords, shown once:"), ...shown] : [])], tone: d.failed?.length ? "warn" : "ok" });
+    setPeople({ country: c.id, text: `${made.length} ${tr(lang, "cn.pp.created", "people created")}. ${mail}${d.failed?.length ? ` ${d.failed.length} ${tr(lang, "cn.pp.failed", "failed")}: ${d.failed.map((f) => `${f.label} (${f.error})`).join("; ")}` : ""}`, list: [...lines, ...(shown.length ? [tr(lang, "cn.pp.once", "Temporary passwords, shown once:"), ...shown] : [])], tone: d.failed?.length ? "warn" : "ok", creds: (d.credentials ?? []).map((p) => ({ label: p.label, name: p.name, job_title: p.job_title, email: p.email, password: p.password ?? null })) });
+  };
+
+  // The passwords are shown once and kept nowhere, so a lost file cannot be read back: this issues new ones to everyone still on a temporary login and downloads them.
+  const reissue = async (c: ManagedCountry) => {
+    if (!window.confirm(tr(lang, "cn.pp.reissue.confirm", "This issues NEW temporary passwords to everyone in this country who is still on a temporary login. Their old temporary passwords stop working. Continue?"))) return;
+    setMaking(c.id); setPeople(null);
+    const res = await fetch("/api/admin/un/country/people", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country: c.id, action: "reissue" }) });
+    const d = (await res.json().catch(() => ({}))) as { error?: string; note?: string; reissued?: { name: string; email: string; label: string; job_title: string; password?: string | null }[]; failed?: { label: string; error: string }[] };
+    setMaking(null);
+    if (!res.ok) { setPeople({ country: c.id, text: d.error ?? tr(lang, "gt.failed", "The request failed."), list: [], tone: "warn" }); return; }
+    const rows = (d.reissued ?? []).map((p) => ({ label: p.label, name: p.name, job_title: p.job_title, email: p.email, password: p.password ?? null }));
+    const failed = (d.failed ?? []).map((f) => `${f.label}: ${f.error}`);
+    setPeople({ country: c.id, text: rows.length ? `${rows.length} ${tr(lang, "cn.pp.reissued", "new temporary passwords issued. Download the file now: they are shown once.")}` : d.note ?? tr(lang, "cn.pp.reissue.none", "Nobody is on a temporary login."), list: failed, tone: failed.length ? "warn" : "ok", creds: rows });
   };
 
   const open = (c: ManagedCountry) => {
@@ -106,6 +120,7 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
                 <button type="button" className={btnGhost} disabled={busy || making !== null} onClick={() => void makePeople(c)} title={tr(lang, "cn.pp.hint", "Creates a person, with a fictitious name and a temporary login, for each position that has nobody. Pressing it again creates nothing new.")}>
                   {making === c.id ? tr(lang, "tg.working", "Working...") : tr(lang, "cn.pp.go", "Create the missing people")}
                 </button>
+                <button type="button" className={btnGhost} disabled={busy || making !== null} onClick={() => void reissue(c)} title={tr(lang, "cn.pp.reissue.hint", "If the file of temporary passwords was lost: issues new temporary passwords to everyone still on a temporary login and gives you a new file. The old ones stop working.")}>{tr(lang, "cn.pp.reissue", "Temporary logins: new passwords (CSV)")}</button>
                 {c.custom && <button type="button" className={btnGhost} disabled={busy} onClick={() => void openDocs(c)} aria-expanded={docsFor === c.id}>{tr(lang, "cn.m.docs", "Replace policy documents")}</button>}
                 <button
                   type="button"
@@ -123,6 +138,7 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
               <div className="mt-2 rounded-lg border border-line px-3 py-2 text-sm" role="status" style={people.tone === "warn" ? { borderColor: "var(--color-v-nogo)" } : undefined}>
                 <p>{people.text}</p>
                 {people.list.length > 0 && <ul className="mt-1 list-disc ps-5 text-xs text-ink-soft" dir="ltr">{people.list.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+                {people.creds && <DownloadCredentials rows={people.creds} scope={c.id} />}
               </div>
             )}
 

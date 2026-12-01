@@ -1,8 +1,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isOffline } from "@/lib/supabase/offline-flag";
 import { sendMail, type MailResult } from "@/lib/mail";
-import { createLogin } from "./account-login";
-import { planCountryPeople, type PlannedPerson } from "./country-roster";
+import { createLogin, reissuePassword } from "./account-login";
+import { isCountryTemporary, planCountryPeople, type PlannedPerson } from "./country-roster";
 import { sweepPeople } from "./inbox-service";
 import { addItems } from "./inbox-store";
 import { insertAssignment, loadAssignmentRows, loadPeople, loadUseCaseChoices } from "./roles-store";
@@ -17,7 +17,7 @@ export interface ProvisionResult {
   ok: boolean; blocked?: string;
   created: ProvisionedPerson[]; failed: { label: string; error: string }[];
   mail: MailResult & { to?: string };
-  /** only when the email did not go out: the one chance to see the passwords */
+  /** the one chance to see (and download) the passwords: they are kept nowhere else */
   credentials?: ProvisionedPerson[];
   closed: number;
 }
@@ -38,14 +38,48 @@ async function ticked(orgId: string): Promise<Record<string, string[]>> {
   return out;
 }
 
-export async function provisionCountry(orgId: string, country: { id: string; name: string }, by: { id: string }, now = new Date()): Promise<ProvisionResult> {
+/** The roles an entity admin may give, to the people of their own entity (never the entity admin or the governance admin: the super user sets those). */
+const ENTITY_ADMIN_MAY_GIVE = new Set<string>(["operator", "process_owner", "test_author"]);
+
+/**
+ * Creates the people still missing. For a whole country it is the super user's; with `only.entity` it is what an entity admin may do for their own entity:
+ * the process owners, operators, test authors and job-profile holders, not the positions above them. Either way it then sweeps, so the open items for positions
+ * that are now filled (and any older ones that were already filled) are closed.
+ */
+export interface ReissueResult { ok: boolean; reissued: ProvisionedPerson[]; failed: { label: string; error: string }[]; note?: string }
+
+/**
+ * The passwords are shown once and kept nowhere, so a lost file cannot be read back. This issues a NEW temporary password to every person of the country who is
+ * still on a temporary login (a person whose login was replaced is no longer on one), so the super user can download a fresh file. The old temporary passwords
+ * stop working. The person asking is never reset.
+ */
+export async function reissueTemporaryLogins(orgId: string, country: { id: string; name: string }, by: { id: string }): Promise<ReissueResult> {
+  if (isOffline()) return { ok: true, reissued: [], failed: [], note: "Offline: there are no passwords to issue. Use the Sign in as picker." };
+  const mine = (await loadPeople(orgId)).filter((p) => p.id !== by.id && isCountryTemporary(p.email, country.id));
+  const reissued: ProvisionedPerson[] = [];
+  const failed: { label: string; error: string }[] = [];
+  for (const p of mine) {
+    const label = p.job_title ?? p.email ?? p.id;
+    const r = await reissuePassword(p.id);
+    if (!r.ok) { failed.push({ label, error: r.error }); continue; }
+    reissued.push({ name: p.full_name ?? p.email ?? "", email: p.email ?? "", job_title: p.job_title ?? "", label, password: r.password });
+  }
+  return { ok: failed.length === 0, reissued, failed, ...(mine.length ? {} : { note: `Nobody in ${country.name} is on a temporary login.` }) };
+}
+
+export async function provisionCountry(orgId: string, country: { id: string; name: string }, by: { id: string }, now = new Date(), only?: { entity: string }): Promise<ProvisionResult> {
   const [people, rows, choices, profileTitles, entities, index] = await Promise.all([loadPeople(orgId), loadAssignmentRows(orgId), loadUseCaseChoices(orgId), ticked(orgId), entitiesOf(orgId, country.id), scopeIndex(orgId)]);
   const inCountry = new Set(entities);
   const useCases = choices.filter((u) => inCountry.has(u.entity) && index.entity(u.entity).country === country.id).map((u) => ({ id: u.id, ext_id: u.ext_id, entity: u.entity, title: u.title }));
-  const plan = planCountryPeople({ country, entities, useCases, assignments: rows, people: people.map((p) => ({ id: p.id, job_title: p.job_title, name: p.full_name ?? null, email: p.email })), profileTitles });
   const empty: ProvisionResult = { ok: false, created: [], failed: [], mail: { sent: false }, closed: 0 };
+  if (only && !inCountry.has(only.entity)) return { ...empty, blocked: `${only.entity} is not an entity of ${country.name}.` };
+  const whole = planCountryPeople({ country, entities: only ? [only.entity] : entities, useCases: only ? useCases.filter((u) => u.entity === only.entity) : useCases, assignments: rows, people: people.map((p) => ({ id: p.id, job_title: p.job_title, name: p.full_name ?? null, email: p.email })), profileTitles });
+  const plan = only ? { ...whole, people: whole.people.filter((p) => p.entity === only.entity && (p.role === null || ENTITY_ADMIN_MAY_GIVE.has(p.role))) } : whole;
   if (plan.blocked) return { ...empty, blocked: plan.blocked };
-  if (!plan.people.length) return { ...empty, ok: true, mail: { sent: false, reason: "Nobody is missing: every position already has a person." } };
+  if (!plan.people.length) {
+    const swept = await sweepPeople(orgId, now).catch(() => ({ raised: 0, closed: 0 }));
+    return { ...empty, ok: true, closed: swept.closed, mail: { sent: false, reason: "Nobody is missing: every position already has a person." } };
+  }
 
   const created: (ProvisionedPerson & { id: string; planned: PlannedPerson })[] = [];
   const failed: { label: string; error: string }[] = [];
@@ -89,6 +123,7 @@ export async function provisionCountry(orgId: string, country: { id: string; nam
   const shown: ProvisionedPerson[] = created.map((c) => ({ name: c.name, email: c.email, job_title: c.job_title, label: c.label, password: c.password }));
   return {
     ok: failed.length === 0, created: shown.map((c) => ({ ...c, password: undefined })), failed, mail, closed: swept.closed,
-    ...(!mail.sent && !isOffline() ? { credentials: shown } : {}),
+    // the passwords are in the answer once, whether or not the email went out, so the person who asked can download them as a file
+    ...(!isOffline() ? { credentials: shown } : {}),
   };
 }

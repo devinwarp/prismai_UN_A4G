@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { can, type Subject } from "./authz";
-import { blockToHuman, dueForEscalation, escalateAtFor, isOpen, staleInfo, type InboxItem, type NewItem } from "./inbox";
+import { blockToHuman, closesWith, dueForEscalation, escalateAtFor, isOpen, staleInfo, type InboxItem, type NewItem } from "./inbox";
 import { holdersOf, type Place } from "./inbox-routing";
 import { addItems, appendAgentLog, loadAgentLog, loadAgentSettings, loadItemsOf, loadOpenItems, loadRaciOverrides, updateItem } from "./inbox-store";
 import { countriesNeedingGovernanceAdmin, missingPositions, needSubject, type PositionNeed } from "./people-agent";
@@ -58,11 +58,21 @@ export async function notifyUseCase(orgId: string, useCaseId: string, n: Omit<No
   return notify(orgId, { ...n, place: { entity: c.entity ?? null, country: c.country ?? null, use_case_id: useCaseId } }, now);
 }
 
-/** Closes every open item with this dedupe key (the thing it asked for has been dealt with). Returns how many. */
+/** Closes every open item with this dedupe key (the thing it asked for has been dealt with), and the escalated copies of them, which carry a key of their own. Returns how many. */
 export async function resolveItems(orgId: string, dedupe: string, by: string | null, now = new Date()): Promise<number> {
+  const open = await loadOpenItems(orgId);
+  const all = new Map<string, InboxItem>();
+  for (const i of open) if (i.dedupe_key === dedupe) { all.set(i.id, i); for (const o of closesWith(i, open)) all.set(o.id, o); }
   let n = 0;
-  for (const i of await loadOpenItems(orgId)) {
-    if (i.dedupe_key === dedupe && !(await updateItem(orgId, i.id, { status: "done", resolved_at: now.toISOString(), resolved_by: by }))) n++;
+  for (const i of all.values()) if (!(await updateItem(orgId, i.id, { status: "done", resolved_at: now.toISOString(), resolved_by: by }))) n++;
+  return n;
+}
+
+/** One person has dealt with an action: the same request, sent to the others who are responsible, and any escalated copy of it, is closed for them too. Returns how many. */
+export async function closeAlong(orgId: string, item: InboxItem, by: string, now = new Date()): Promise<number> {
+  let n = 0;
+  for (const o of closesWith(item, await loadOpenItems(orgId))) {
+    if (!(await updateItem(orgId, o.id, { status: "done", resolved_at: now.toISOString(), resolved_by: by, payload: { ...o.payload, closed_with: item.id } }))) n++;
   }
   return n;
 }

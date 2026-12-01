@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { tr } from "@/lib/un/i18n/dict";
 import { DEFAULT_RACI, POSITIONS, STEPS, STEP_LABELS, type Letter } from "@/lib/un/raci";
-import type { InboxItem } from "@/lib/un/inbox";
+import { isFinished, taskStateOf, type InboxItem, type TaskState } from "@/lib/un/inbox";
 import { REASON_EN, type ReasonCode } from "@/lib/un/journey";
 import { useLang } from "../_components/Lang";
+import CreateMissingPeople from "../_components/CreateMissingPeople";
 import WorkIcon from "../_components/WorkIcon";
 
 interface Settings { enabled: boolean; daily_cap: number }
@@ -64,6 +65,15 @@ function StagedUser({ item, onDone }: { item: InboxItem; onDone: (msg: string) =
   );
 }
 
+/** The state of the task an information item is about, in its corner: a mark and a word, so the colour is never the only signal. */
+function StateTag({ state }: { state: TaskState }) {
+  const lang = useLang();
+  const look = state === "completed" ? { mark: "✓", text: tr(lang, "ib.st.completed", "Completed"), cls: "border-lit-deep/40 text-lit-deep" }
+    : state === "withdrawn" ? { mark: "–", text: tr(lang, "ib.st.withdrawn", "Withdrawn"), cls: "border-line text-ink-soft" }
+    : { mark: "●", text: tr(lang, "ib.st.open", "In progress"), cls: "border-line text-ink" };
+  return <span data-testid="ib-state" data-state={state} className={`ms-auto inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-xs ${look.cls}`}><span aria-hidden="true">{look.mark}</span>{look.text}</span>;
+}
+
 /** On information: who in the organisation the work is with now, by name. */
 function PendingWith({ waiting, next }: { waiting?: Waiting[]; next?: NextWith }) {
   const lang = useLang();
@@ -109,12 +119,14 @@ function Card({ item, act, onMsg, waiting, next }: { item: InboxItem; act: (a: s
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <WorkIcon kind={tag} compact />
         <p className="font-medium">{item.subject}</p>
+        {item.mode === "inform" && <StateTag state={taskStateOf(item.kind)} />}
       </div>
       <p className="mt-1 text-xs text-ink-soft">
         {tr(lang, `ib.${item.letter}`, LETTER_EN[item.letter])} · {item.entity ?? "—"} · <bdi dir="ltr">{when(item.created_at)}</bdi>
         {item.escalated_from && <> · {tr(lang, "ib.escalated", "Escalated to you: nobody dealt with it in two working days.")}</>}
       </p>
       <p className="mt-2 text-sm whitespace-pre-line text-ink-soft">{item.body}</p>
+      {item.kind === "people.position_missing" && item.entity && item.status !== "done" && item.status !== "dismissed" && <CreateMissingPeople entity={item.entity} onDone={() => onMsg("")} />}
       {item.mode === "inform" && item.status !== "done" && item.status !== "dismissed" && <PendingWith waiting={waiting} next={next} />}
       {item.mode !== "inform" && item.status !== "done" && item.status !== "dismissed" && <p className="mt-1 text-xs text-ink-soft">{tr(lang, "ib.pending.you", "Pending on: you")}</p>}
       {item.blocked_reason && <p className="mt-2 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-sm text-ember">{tr(lang, "ib.blocked", "Your agent was stopped: {why}").replace("{why}", item.blocked_reason)}</p>}
@@ -194,7 +206,7 @@ export default function InboxView({ readOnly = false }: { readOnly?: boolean }) 
           <Section id="ib-todo" empty={tr(lang, "ib.empty.todo", "Work that waits for you appears here.")} title={tr(lang, "ib.todo", "To do")} items={by("action")} act={act} onMsg={onMsg} />
           <Section id="ib-decisions" empty={tr(lang, "ib.empty.decisions", "Approvals and signatures that only a person can give appear here.")} title={tr(lang, "ib.decisions", "Decisions for you")} items={by("approval")} act={act} onMsg={onMsg} />
           <Section id="ib-consult" empty={tr(lang, "ib.empty.consult", "Questions from colleagues that need your answer appear here.")} title={tr(lang, "ib.consult", "Your input is asked")} items={by("consult")} act={act} onMsg={onMsg} />
-          <Section id="ib-info" empty={tr(lang, "ib.empty.info", "Updates you only need to read appear here.")} title={tr(lang, "ib.info", "For your information")} items={by("inform")} act={act} onMsg={onMsg} waiting={data.waiting} next={data.next} extra={<div className="mt-2 flex flex-wrap gap-3"><button type="button" className={btn} onClick={() => void act("dismiss_all", "")}>{tr(lang, "ib.dismissall", "Put all away")}</button><p className="self-center text-xs text-ink-soft">{tr(lang, "ib.archive.note", "Put away is an archive: nothing is deleted. Information is also put away after 14 days.")}</p></div>} />
+          <Section id="ib-info" empty={tr(lang, "ib.empty.info", "Updates you only need to read appear here.")} title={tr(lang, "ib.info", "For your information")} items={by("inform")} act={act} onMsg={onMsg} waiting={data.waiting} next={data.next} extra={<div className="mt-2 flex flex-wrap gap-3"><button type="button" className={btn} onClick={() => void act("dismiss_all", "")}>{tr(lang, "ib.dismissall", "Put all away")}</button>{by("inform").some(isFinished) && <button type="button" className={btn} onClick={() => void act("dismiss_finished", "")}>{tr(lang, "ib.dismissfinished", "Put away finished ({n})").replace("{n}", String(by("inform").filter(isFinished).length))}</button>}<p className="self-center text-xs text-ink-soft">{tr(lang, "ib.archive.note", "Put away is an archive: nothing is deleted. Information is also put away after 14 days.")}</p></div>} />
           {closed.length > 0 && (
             <details className="rounded-2xl border border-line bg-card p-5">
               <summary className="cursor-pointer font-display text-xl font-medium">{tr(lang, "ib.archive", "Archive")} <span className="font-mono text-sm text-ink-soft">({closed.length})</span></summary>

@@ -15,6 +15,7 @@ import { chunksOfVersion, usesLicensingReference } from "@/lib/un/sop-test-conte
 import { profileProblems } from "@/lib/un/sop/profile-health";
 import { sampleInput, sampleSopIdForUseCase, SAMPLES } from "@/lib/un/sop/data";
 import { assessProfiles, EVIDENCE_KEYS } from "@/lib/un/sop/profiles";
+import KbStatus from "../../../_components/KbStatus";
 import LangShell, { T, TV } from "../../../_components/Lang";
 import { btnGhost, card, scrollRegion, VerdictBadge } from "../../../_components/ui";
 import { AttachButton, AutomateBox } from "./ProfileControls";
@@ -80,7 +81,10 @@ export default async function UseCaseSopPage({ params, searchParams }: { params:
 
         <section id="sop-setup" className={`${card} mt-6 scroll-mt-4`} aria-label="SOP">
           {sopId ? (
-            <p className="text-sm"><TV k="pf.attached" en="Attached SOP: {sop}" v={{ sop: sopId }} /></p>
+            <>
+              <p className="text-sm"><TV k="pf.attached" en="Attached SOP: {sop}" v={{ sop: sopId }} /></p>
+              {kb && <KbStatus ucId={id} kb={{ ok: kb.ok, reason: kb.reason }} canEdit={canEdit} frozen={frozen} />}
+            </>
           ) : (
             <p className="text-sm font-medium"><T k="pf.noattach" en="No SOP is attached to this use case." /></p>
           )}

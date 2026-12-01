@@ -124,3 +124,8 @@ export function planCountryPeople(o: TrancheInput): TranchePlan {
 
 /** A fictitious login: on the reserved .example domain, so it cannot belong to a real mailbox. */
 export const isTemporaryEmail = (email: string | null | undefined): boolean => /@[^@]+\.example$/i.test(email ?? "");
+
+/** A login this country's creation button made: a fictitious address on the reserved .example domain, with the country in it. The test accounts, the judge and the
+ * super user are not on this pattern, so they are never touched. */
+export const isCountryTemporary = (email: string | null | undefined, countryId: string): boolean =>
+  new RegExp(`@[^@]+\\.${countryId.toLowerCase().replace(/[^a-z0-9]/g, "")}\\.example$`, "i").test(email ?? "");
