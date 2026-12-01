@@ -137,6 +137,7 @@ export default async function ProductionPage({ params }: { params: Promise<{ id:
           {runtime && <AgentRuntimePanel s={runtime} compact />}
 
           {!hasSet && (sopCerts.size > 0 || sopDeployed) ? (
+            <>
             <section id="sop-deployment" className={`${card} mt-8`} aria-labelledby="sd-h">
               <h2 id="sd-h" className="font-display text-xl font-medium">What goes into production</h2>
               <p className="mt-1 max-w-[72ch] text-sm text-ink-soft">The skill and the tuned guidance the pilot found are frozen together into one snapshot when the agent is deployed, and its hash is generated then. The agent runs on that snapshot only. The business process owner has signed the final pilot result before this step.</p>
@@ -161,8 +162,13 @@ export default async function ProductionPage({ params }: { params: Promise<{ id:
               {!sopDeployed && <ReleasePanel id={id} release={release} />}
               {mayOperate && (!sopDeployed || upgrading) && <SopDeployButton useCaseId={id} redeploy={upgrading} canDeploy={approved && release.ok} />}
             </section>
+            <CostPanel ledger={ledger} />
+            </>
           ) : !hasSet ? (
-            <p className="mt-8 text-sm text-ink-soft"><TV k="ev.nocases" en="No eval set exists for {uc} yet. Eval sets are defined for UC01 and UC02." v={{ uc: uc.ext_id }} /></p>
+            <>
+              <p className="mt-8 text-sm text-ink-soft"><TV k="ev.nocases" en="No eval set exists for {uc} yet. Eval sets are defined for UC01 and UC02." v={{ uc: uc.ext_id }} /></p>
+              <CostPanel ledger={ledger} />
+            </>
           ) : (
             <>
               {!s.deployed && <ReleasePanel id={id} release={release} />}
