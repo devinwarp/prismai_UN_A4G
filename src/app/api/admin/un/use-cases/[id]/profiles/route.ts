@@ -35,7 +35,7 @@ export const maxDuration = 300;
  * owner (sop-change route). Every change is written to the hash-chained country log. An uploaded SOP gets its knowledge base built here (chunks and vectors, in
  * the knowledge-base store) when it is attached or gets a new version, and ticking a profile builds it if it is missing, stale or was built without vectors.
  * A build that cannot embed says so: the SOP is then not usable by an automated agent until it is built again.
- *      { action: "build_kb" }  build (or rebuild) the knowledge base of the attached SOP now, and record the skills of the profiles that are already ticked. */
+ *      { action: "build_kb", force? }  build (or, with force, rebuild even a ready one) the knowledge base of the attached SOP now, and record the skills of the profiles that are already ticked. */
 export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;
   if (!isUuid(id)) return notFound();
@@ -51,10 +51,10 @@ export async function POST(request: Request, { params }: Ctx) {
   const fail = (err: string) => NextResponse.json({ error: err }, { status: 500 });
   const frozen = uc.stage === "deployed";
   /** The knowledge base of an SOP, built now when it is missing, stale for this version or was built without vectors. A repo SOP built on disk is only checked. */
-  const readyKb = async (sopId: string, version: number): Promise<KbCheck & { built?: LiveBuildResult }> => {
+  const readyKb = async (sopId: string, version: number, force = false): Promise<KbCheck & { built?: LiveBuildResult }> => {
     if ((await ensureSopKb(orgId, sopId)) === "disk") return checkSopKbFor(orgId, sopId, version);
     const check = await checkSopKbFor(orgId, sopId, version);
-    if (check.ok) return check;
+    if (check.ok && !force) return check;
     const v = (await getVersion(orgId, sopId, version)) ?? (await latestOf(orgId, sopId));
     if (!v) return check;
     const built = await buildSopKb(orgId, { sopId, title: v.title, version: v.version, body: v.body, useCaseExt: uc.ext_id, entity: uc.entity });
@@ -161,7 +161,8 @@ export async function POST(request: Request, { params }: Ctx) {
   if (b.action === "build_kb") {
     const att = await loadAttachment(orgId, id);
     if (!att) return bad("Attach an SOP first");
-    const kb = await readyKb(att.sop_id, att.version);
+    // `force` is the Rebuild button on a knowledge base that is already ready: without it a ready one is only checked, and the click would do nothing
+    const kb = await readyKb(att.sop_id, att.version, b.force === true);
     // the profiles already ticked get their skill recorded now that the knowledge base is usable
     const skills: { profile: string; ok: boolean; reason?: string }[] = [];
     if (kb.ok) {
