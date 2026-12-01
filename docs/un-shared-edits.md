@@ -273,3 +273,7 @@ Design: `docs/superpowers/specs/2026-11-25-sijil-pre-inference-screening-design.
 ## Judge-first UI pass (29 Nov)
 
 New files: `vercel.json` (functions run in `bom1`, beside the database in `ap-south-1`; when porting to main, set the region that matches main's own database), `src/app/admin/MainNav.tsx` (main menu on every signed-in page), `src/lib/un/judge-home.ts` and `judge-home-rule.ts` (the shared judge account starts on the UAE), `src/lib/un/i18n/nav-ar.ts`. Edited shared files: `src/app/admin/AdminHeader.tsx` (shows the menu; the old single "Federal" link is gone), `src/app/admin/HeaderLang.tsx` (`FederalLabel` removed), `src/app/admin/HeaderTools.tsx` (a country switch drops `?country=` from the address), `src/app/admin/loading.tsx` (a visible loading line), `src/app/replay/ReplayView.tsx` (home link, plain labels). Text smaller than 12px was raised to 12px across the admin and replay screens.
+
+## DeepSeek on OpenRouter: reasoning off, except for judging (1 Dec)
+
+- `src/lib/llm.ts`: `deepseek/*` models on OpenRouter are sent `reasoning: {enabled: false}`, because their hidden reasoning used up the reply limit (cut-off test cases, empty translations). New `think` option keeps reasoning on. Calls with their own `baseUrl` (the Sijil node), other models and a set `LLM_BASE_URL` are unchanged.
