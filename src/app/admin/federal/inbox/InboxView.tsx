@@ -7,6 +7,7 @@ import { DEFAULT_RACI, POSITIONS, STEPS, STEP_LABELS, type Letter } from "@/lib/
 import { isFinished, taskStateOf, type InboxItem, type TaskState } from "@/lib/un/inbox";
 import { REASON_EN, type ReasonCode } from "@/lib/un/journey";
 import { useLang } from "../_components/Lang";
+import CreateMissingPeople from "../_components/CreateMissingPeople";
 import WorkIcon from "../_components/WorkIcon";
 
 interface Settings { enabled: boolean; daily_cap: number }
@@ -125,6 +126,7 @@ function Card({ item, act, onMsg, waiting, next }: { item: InboxItem; act: (a: s
         {item.escalated_from && <> · {tr(lang, "ib.escalated", "Escalated to you: nobody dealt with it in two working days.")}</>}
       </p>
       <p className="mt-2 text-sm whitespace-pre-line text-ink-soft">{item.body}</p>
+      {item.kind === "people.position_missing" && item.entity && item.status !== "done" && item.status !== "dismissed" && <CreateMissingPeople entity={item.entity} onDone={() => onMsg("")} />}
       {item.mode === "inform" && item.status !== "done" && item.status !== "dismissed" && <PendingWith waiting={waiting} next={next} />}
       {item.mode !== "inform" && item.status !== "done" && item.status !== "dismissed" && <p className="mt-1 text-xs text-ink-soft">{tr(lang, "ib.pending.you", "Pending on: you")}</p>}
       {item.blocked_reason && <p className="mt-2 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-sm text-ember">{tr(lang, "ib.blocked", "Your agent was stopped: {why}").replace("{why}", item.blocked_reason)}</p>}

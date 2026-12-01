@@ -3,7 +3,7 @@ import { bad, requirePermission } from "@/lib/api-auth";
 import { allCountries } from "@/lib/un/country";
 import { loadState } from "@/lib/un/country-actions";
 import { appCountryDeps } from "@/lib/un/country-app";
-import { provisionCountry } from "@/lib/un/people-provision";
+import { provisionCountry, reissueTemporaryLogins } from "@/lib/un/people-provision";
 
 /**
  * POST { country } → creates the people this country still needs (the positions nobody holds): a fictitious name that fits the country, a fictitious address
@@ -20,6 +20,8 @@ export async function POST(request: Request) {
   const { state } = await loadState(appCountryDeps(who.org_id!));
   const country = allCountries(state).find((c) => c.id === id);
   if (!country) return bad("Unknown country");
+  // { country, action: "reissue" } issues new temporary passwords to everyone still on a temporary login, for a fresh download (the old ones stop working)
+  if (b.action === "reissue") return NextResponse.json(await reissueTemporaryLogins(who.org_id!, { id: country.id, name: country.name }, { id: who.id }));
   const out = await provisionCountry(who.org_id!, { id: country.id, name: country.name }, { id: who.id });
   return NextResponse.json(out, { status: out.blocked ? 409 : 200 });
 }

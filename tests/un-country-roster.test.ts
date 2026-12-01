@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { emailLocal, isTemporaryEmail, NAME_BANKS, planCountryPeople, TITLES, type PlannedPerson, type TrancheInput } from "../src/lib/un/country-roster.ts";
+import { emailLocal, isCountryTemporary, isTemporaryEmail, NAME_BANKS, planCountryPeople, TITLES, type PlannedPerson, type TrancheInput } from "../src/lib/un/country-roster.ts";
+import { credentialsCsv, credentialsFileName, withPasswords } from "../src/lib/un/credentials-csv.ts";
 import { mailConfigured, sendMail } from "../src/lib/mail.ts";
 import { HUMAN_DECISIONS } from "../src/lib/un/raci.ts";
 
@@ -106,4 +108,45 @@ test("email: nothing is sent unless the host configured it, and a failure says w
   assert.match((await sendMail({ to: ["me@x.co"], subject: "s", text: "t" }, env, bad)).reason ?? "", /422/);
   const none = await sendMail({ to: ["nope"], subject: "s", text: "t" }, env, ok);
   assert.equal(none.sent, false);
+});
+
+test("an entity admin can create the missing people of their own entity only, and never the positions above them (source guard)", () => {
+  const route = readFileSync("src/app/api/admin/un/people/missing/route.ts", "utf8");
+  assert.match(route, /requirePermission\("entity\.people", \{ entity \}\)/, "the permission is checked for that entity");
+  assert.match(route, /new Date\(\), \{ entity \}\)/, "the plan is limited to that entity");
+  const prov = readFileSync("src/lib/un/people-provision.ts", "utf8");
+  assert.match(prov, /ENTITY_ADMIN_MAY_GIVE = new Set<string>\(\["operator", "process_owner", "test_author"\]\)/);
+  assert.match(prov, /p\.entity === only\.entity && \(p\.role === null \|\| ENTITY_ADMIN_MAY_GIVE\.has\(p\.role\)\)/);
+  assert.match(prov, /if \(!plan\.people\.length\) \{\s*const swept = await sweepPeople/, "even with nobody missing, the old open items that are now done are closed");
+});
+
+test("the temporary logins can be downloaded as a spreadsheet file, passwords exactly as issued", () => {
+  const csv = credentialsCsv([
+    { label: "Operator, UC20", name: "=Evil Name", job_title: "Family Liaison Officer", email: "a.b@x.sg.example", password: '=Pa"ss,word1' },
+    { label: "Process owner", name: "Tan Wei Ling", job_title: "Owner (UC20)", email: "tan.ling@x.sg.example", password: "Xy9-plain" },
+  ]);
+  const lines = csv.replace("\uFEFF", "").split("\r\n");
+  assert.ok(csv.startsWith("\uFEFF"), "a byte-order mark so a spreadsheet reads the names as UTF-8");
+  assert.equal(lines[0], '"Position","Name","Job position","Login (email)","Temporary password"');
+  assert.equal(lines[1], '"Operator, UC20","\'=Evil Name","Family Liaison Officer","a.b@x.sg.example","=Pa""ss,word1"', "a name that a spreadsheet would run as a formula is neutralised; the password is untouched, quotes doubled");
+  assert.equal(lines.length, 4, "header, two people, and the closing line break");
+  assert.equal(withPasswords([{ password: null }, { password: "x" }, {}]).length, 1, "offline there are no passwords, so nothing to download");
+  assert.equal(credentialsFileName("Raya Education & Skills", new Date("2026-12-01T10:00:00Z")), "prism-temporary-logins-raya-education-skills-2026-12-01.csv");
+  const prov = readFileSync("src/lib/un/people-provision.ts", "utf8");
+  assert.match(prov, /\.\.\.\(!isOffline\(\) \? \{ credentials: shown \} : \{\}\)/, "the passwords are in the answer whether or not the email went out");
+});
+
+test("new temporary passwords are issued only to logins the country button made, never the super user, the judge or the test accounts", () => {
+  const { people } = planCountryPeople(input());
+  assert.ok(people.every((p) => isCountryTemporary(p.email, "SG")), "every person the button creates is on the pattern");
+  assert.equal(isCountryTemporary("super.admin@federal.example", "SG"), false);
+  assert.equal(isCountryTemporary("judge@demo.example", "SG"), false);
+  assert.equal(isCountryTemporary("test.operator@example.invalid", "SG"), false);
+  assert.equal(isCountryTemporary("real.person@company.com", "SG"), false, "a login that was replaced is no longer temporary");
+  assert.equal(isCountryTemporary("tan.ling@x.uae.example", "AE"), false, "another country's login");
+  assert.equal(isCountryTemporary("tan.ling@x.uae.example", "UAE"), true);
+  const route = readFileSync("src/app/api/admin/un/country/people/route.ts", "utf8");
+  assert.match(route, /requirePermission\("users\.manage"\)/);
+  assert.match(route, /b\.action === "reissue"/);
+  assert.match(readFileSync("src/lib/un/people-provision.ts", "utf8"), /p\.id !== by\.id && isCountryTemporary/, "the person asking is never reset");
 });

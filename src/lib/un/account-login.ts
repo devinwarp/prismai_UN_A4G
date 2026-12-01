@@ -27,6 +27,14 @@ export async function createLogin(o: { orgId: string; email: string; name: strin
   return error ? { ok: false, error: error.message } : { ok: true, id, password };
 }
 
+/** Issues a new random temporary password for an existing login; the old one stops working. Returns it (null offline) or the reason it failed. */
+export async function reissuePassword(userId: string): Promise<{ ok: true; password: string | null } | { ok: false; error: string }> {
+  if (isOffline()) return { ok: true, password: null };
+  const password = newPassword();
+  const r = await (createAdminClient() as unknown as AuthAdmin).auth.admin.updateUserById(userId, { password });
+  return r.error ? { ok: false, error: r.error.message } : { ok: true, password };
+}
+
 /** Replaces the name and the login address of an existing person and issues a new temporary password. Roles, position and history stay with the person (same id);
  * the old address stops working. Returns the new password (null offline). */
 export async function replaceLogin(o: { orgId: string; userId: string; email: string; name: string }): Promise<{ ok: true; password: string | null } | { ok: false; error: string }> {
