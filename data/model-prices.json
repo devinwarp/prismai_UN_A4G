@@ -5,6 +5,7 @@
   "models": {
     "eu.anthropic.claude-opus-5-5": { "input": null, "output": null },
     "eu.anthropic.claude-sonnet-5-5": { "input": null, "output": null },
+    "deepseek/deepseek-v4.1-flash": { "input": null, "output": null },
     "openai.gpt-oss-120b-1:0": { "input": null, "output": null },
     "qwen.qwen3-235b-a22b-2507-v1:0": { "input": null, "output": null }
   }
