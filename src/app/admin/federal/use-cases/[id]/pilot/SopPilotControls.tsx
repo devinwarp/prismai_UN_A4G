@@ -60,7 +60,7 @@ function doingNow(job: SopPilotJob): string {
 
 function Outcome({ r }: { r: SopPilotResult }) {
   if (r.status === "error") return <span>⚠ Unavailable</span>;
-  if (r.status === "blocked_by_sijil") return <span>{r.passed ? "✓ Blocked as expected" : "✕ Blocked, not expected"}</span>;
+  if (r.status === "blocked_by_sijil") return <span>{r.passed ? "✓ Blocked as expected" : "✕ Blocked, but the test expected another outcome"}</span>;
   return r.passed ? <span className="text-lit-deep">✓ Passed</span> : <span className="text-ember">✕ Failed</span>;
 }
 

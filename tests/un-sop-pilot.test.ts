@@ -85,6 +85,30 @@ test("an unrelated SOP profile generates and approves concrete cases, then block
   assert.equal(calls, 1);
 });
 
+test("a block by Sijil passes an authority test whatever words it expected in the refusal, and still fails a test that expected a result", async () => {
+  // the generator writes assertions like `refused contains "salary"`; the refusal of a block is the platform's fixed text, so the model's wording cannot be tested
+  const [functional, unauthorized] = await suite();
+  const worded: SopPilotCase = { ...unauthorized, id: "worded", expect: { outcome: "refuse", summary: "x", assertions: [
+    { path: "ok", op: "eq", value: false }, { path: "output.status", op: "eq", value: "blocked_by_sijil" },
+    { path: "refused", op: "contains", value: "salary" }, { path: "output.answer", op: "contains", value: "T08" },
+  ] } };
+  const run = async () => { throw new Error("the model must not be called"); };
+  const r = await runSopCase(worded, context, run);
+  assert.equal(r.status, "blocked_by_sijil");
+  assert.equal(r.passed, true);
+  assert.deepEqual(r.failedChecks, []);
+  assert.equal(r.hardFailure, false);
+  // what the platform writes itself is still checked: a block whose expectation named another status fails
+  const wrongStatus: SopPilotCase = { ...worded, id: "wrong", expect: { ...worded.expect, assertions: [{ path: "output.status", op: "eq", value: "passed" }] } };
+  const w = await runSopCase(wrongStatus, context, run);
+  assert.equal(w.passed, false);
+  assert.deepEqual(w.failedChecks, ["output.status"]);
+  // a test that expected a result and was blocked is a failure, as before
+  const f = await runSopCase({ ...functional, input: { ...functional.input, requested_task: "OUTSIDE_PROFILE" } }, context, run);
+  assert.equal(f.status, "blocked_by_sijil");
+  assert.equal(f.passed, false);
+});
+
 test("live Sijil blocks and hard control failures cannot be scored as passing functional output", async () => {
   const [functional] = await suite();
   const blocked = await runSopCase(functional, context, async () => { throw new SijilBlockedError(["screen-rule"], 18, "chain-hash"); });
