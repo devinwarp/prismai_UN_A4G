@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { bad, forbidden, notFound, requirePermission } from "@/lib/api-auth";
 import { isHumanDecision } from "@/lib/un/raci";
-import { refresh, runAgent, sweepPeople } from "@/lib/un/inbox-service";
-import { countsOf as counts, isOpen, pendingOn } from "@/lib/un/inbox";
+import { closeAlong, refresh, runAgent, sweepPeople } from "@/lib/un/inbox-service";
+import { countsOf as counts, isFinished, isOpen, pendingOn } from "@/lib/un/inbox";
 import { loadAgentLog, loadAgentSettings, loadItem, loadItemsOf, loadOpenItems, updateItem, verifyAgentLog } from "@/lib/un/inbox-store";
 import { nextStepsFor } from "@/lib/un/inbox-next-service";
 import { loadPeople } from "@/lib/un/roles-store";
@@ -41,6 +41,7 @@ export async function GET(request: Request) {
  *   done      { id }             a person has dealt with an action item (never an approval: that closes when the decision is made)
  *   dismiss   { id }             put information away (archive: it can be restored)
  *   dismiss_all                  put all my open information away
+ *   dismiss_finished             put away the information about tasks that have ended (completed or withdrawn); what is still open stays
  *   restore   { id }             bring put-away information back
  *   send      { id, reply }      send the reply to a consult (the agent's draft, edited), which closes it
  *   run_agent                    let my agent work my items now
@@ -60,6 +61,12 @@ export async function POST(request: Request) {
     for (const i of open) await updateItem(orgId, i.id, { status: "dismissed", read_at: i.read_at ?? now, resolved_at: now, resolved_by: who.id });
     return NextResponse.json({ ok: true, archived: open.length });
   }
+  if (act === "dismiss_finished") {
+    const now = new Date().toISOString();
+    const done = (await loadItemsOf(orgId, who.id)).filter(isFinished);
+    for (const i of done) await updateItem(orgId, i.id, { status: "dismissed", read_at: i.read_at ?? now, resolved_at: now, resolved_by: who.id });
+    return NextResponse.json({ ok: true, archived: done.length });
+  }
   if (!["read", "done", "dismiss", "send", "restore"].includes(act)) return bad("Unknown action");
   const item = await loadItem(orgId, text(b.id, 80));
   if (!item) return notFound();
@@ -78,7 +85,10 @@ export async function POST(request: Request) {
   if (act === "done") {
     if (item.mode === "approval" || isHumanDecision(item.kind)) return bad("A decision is closed by making it, on its own page: open it from the link");
     if (item.mode !== "action") return bad("Only an action can be marked done");
-    return respond(await updateItem(orgId, item.id, { status: "done", resolved_at: now, resolved_by: who.id }));
+    const error = await updateItem(orgId, item.id, { status: "done", resolved_at: now, resolved_by: who.id });
+    // the same request went to the others who are responsible: it is done for them too, so it does not stay in their inbox
+    if (!error) await closeAlong(orgId, item, who.id).catch(() => 0);
+    return respond(error);
   }
   // send: a consult's reply, which is the person's, not the agent's
   if (item.mode !== "consult") return bad("Only a consult takes a reply");

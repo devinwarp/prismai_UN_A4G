@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { nextActors } from "../src/lib/un/inbox-next.ts";
-import { INFO_KEEP_DAYS, pendingOn, staleInfo, type InboxItem } from "../src/lib/un/inbox.ts";
+import { closesWith, INFO_KEEP_DAYS, isFinished, pendingOn, staleInfo, taskStateOf, type InboxItem } from "../src/lib/un/inbox.ts";
 
 const item = (o: Partial<InboxItem>): InboxItem => ({
   id: "i", org_id: "o", created_at: "2026-11-26T10:00:00Z", kind: "people.position_missing", mode: "inform", letter: "I", handler: "human", status: "open", user_id: "platform",
@@ -73,4 +73,27 @@ test("with no open request, the next step of the use case names who does it and 
   // only a process owner signs a verdict, so nobody else is named for it
   assert.deepEqual(ids("verdict"), ["own:A"]);
   assert.deepEqual(nextActors("verdict", holders.filter((h) => h.user_id !== "own")), []);
+});
+
+test("when one responsible person has done an action, the same request closes for the others and for its escalated copy", () => {
+  const act = (id: string, user: string, o: Partial<InboxItem> = {}) => item({ id, user_id: user, mode: "action", letter: "AR", dedupe_key: "pos:UC04", kind: "people.position_missing", ...o });
+  const a = act("a", "admin"), b = act("b", "deputy", { letter: "R" });
+  const esc = act("e", "platform", { dedupe_key: "escalated:a", payload: { escalated_item: "a" } });
+  const other = act("x", "admin", { dedupe_key: "pos:UC07" });
+  const info = item({ id: "i", user_id: "viewer", dedupe_key: "pos:UC04" });
+  const open = [a, b, esc, other, info];
+  assert.deepEqual(closesWith(a, open).map((i) => i.id).sort(), ["b", "e"], "the other responsible person and the escalated copy, not another position and not information");
+  assert.deepEqual(closesWith(esc, open).map((i) => i.id).sort(), ["a", "b"], "done by the person it was escalated to: the original and its siblings close too");
+  assert.deepEqual(closesWith(item({ id: "c1", mode: "consult", letter: "C" }), [item({ id: "c2", mode: "consult", letter: "C", user_id: "z" })]), [], "a consult is each person's own answer");
+  assert.deepEqual(closesWith(a, [a]), []);
+});
+
+test("the corner tag: ended tasks are completed or withdrawn, the rest are in progress, and only ended information is put away as finished", () => {
+  for (const k of ["targets.approved", "tests.approved", "contract.approved", "goals.approved", "version.signed", "monitor.reinstated", "rerun.done", "pilot.filed", "info.deployed", "tuning.approved"]) assert.equal(taskStateOf(k), "completed", k);
+  for (const k of ["targets.withdrawn", "version.withheld", "contract.withdrawn", "tuning.rejectd"]) assert.equal(taskStateOf(k), "withdrawn", k);
+  for (const k of ["targets.proposed", "version.ready", "monitor.warned", "monitor.suspended", "people.position_missing"]) assert.equal(taskStateOf(k), "open", k);
+  assert.equal(isFinished(item({ kind: "targets.approved" })), true);
+  assert.equal(isFinished(item({ kind: "targets.proposed" })), false);
+  assert.equal(isFinished(item({ kind: "targets.approved", status: "dismissed" })), false);
+  assert.equal(isFinished(item({ kind: "targets.approved", mode: "action" })), false, "only information is put away");
 });

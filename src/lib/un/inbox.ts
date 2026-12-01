@@ -106,6 +106,41 @@ export function staleInfo(items: InboxItem[], now: Date): InboxItem[] {
   return items.filter((i) => isOpen(i) && i.mode === "inform" && new Date(i.created_at).getTime() < cutoff);
 }
 
+/** The state of the task an information item is about, read from what happened: the label on the item's corner, and what "put away finished" clears. */
+export type TaskState = "completed" | "withdrawn" | "open";
+export function taskStateOf(kind: string): TaskState {
+  const event = kind.split(".").pop() ?? "";
+  if (/^(approved|signed|reinstated|done|filed|deployed|applied|created)$/.test(event)) return "completed";
+  if (/^(withdrawn|withheld|rejected|rejectd|overridden|cancelled)$/.test(event)) return "withdrawn";
+  return "open";
+}
+/** Information about a task that has ended, one way or the other: it can be put away without losing anything that still needs attention. */
+export const isFinished = (i: InboxItem): boolean => i.mode === "inform" && isOpen(i) && taskStateOf(i.kind) !== "open";
+
+/**
+ * Everything that closes with `item` when somebody deals with it. A request that went to several people (the responsible and the accountable, say) is one request:
+ * when one of them has done it the others' copies are closed, not left open. An escalated copy and the item it came from close together, and so do the copies of
+ * everyone the original went to. A consult is each person's own answer, and information is read, not done, so neither is closed this way.
+ */
+export function closesWith(item: InboxItem, open: InboxItem[]): InboxItem[] {
+  if (item.mode === "consult") return [];
+  const group = new Map<string, InboxItem>([[item.id, item]]);
+  const sameKey = (k: string) => open.filter((o) => o.mode !== "inform" && o.mode !== "consult" && o.dedupe_key === k);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    const add = (o: InboxItem | undefined) => { if (o && o.mode !== "inform" && o.mode !== "consult" && !group.has(o.id)) { group.set(o.id, o); grew = true; } };
+    for (const g of [...group.values()]) {
+      sameKey(g.dedupe_key).forEach(add);
+      const from = typeof g.payload.escalated_item === "string" ? g.payload.escalated_item : null;
+      if (from) add(open.find((o) => o.id === from));
+      open.filter((o) => o.payload.escalated_item === g.id).forEach(add);
+    }
+  }
+  group.delete(item.id);
+  return [...group.values()].filter((o) => isOpen(o));
+}
+
 export interface PendingOn { name: string; job_title: string | null; letter: Letter; mode: Mode; handler: Handler; subject: string; you: boolean }
 
 /** Who the thing is waiting on. An information item tells its reader nothing is needed from them; this names the people asked (for an action, a decision or an
