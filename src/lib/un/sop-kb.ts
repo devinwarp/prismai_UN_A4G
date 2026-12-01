@@ -172,6 +172,14 @@ export interface SopVectorFile extends VectorFile {
   chunk_sha256: Record<string, string>;
 }
 
+/** Are two lists of passages the same passages? By id and text hash, in any order. The store returns a knowledge base's chunks sorted by id (S1, S10, S2 ...), while the
+ * tests are written against them in document order (S1, S2 ... S10), so comparing position by position called an intact knowledge base "not in step". */
+export function chunksInStep(loaded: readonly Pick<SopChunk, "chunk_id" | "chunk_sha256">[], expected: readonly Pick<SopChunk, "chunk_id" | "chunk_sha256">[]): boolean {
+  if (loaded.length !== expected.length) return false;
+  const have = new Map(loaded.map((c) => [c.chunk_id, c.chunk_sha256]));
+  return have.size === loaded.length && expected.every((c) => have.get(c.chunk_id) === c.chunk_sha256);
+}
+
 const root = () => path.join(process.cwd(), "kb", "sop");
 const cache = new Map<string, { chunks: SopChunk[]; vectors: VectorFile | null }>();
 
