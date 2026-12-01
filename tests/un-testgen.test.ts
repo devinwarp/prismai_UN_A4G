@@ -76,6 +76,11 @@ test("each rejection rule drops the case and says why", () => {
   // a value that only repeats the operator ({"op":"true","value":true}) is dropped; one that contradicts it still fails
   assert.equal(why(good("a-12b", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "ok", op: "true", value: true }, { path: "output.total", op: "gte", value: 1 }] } })), "");
   assert.match(why(good("a-12c", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "ok", op: "true", value: false }] } })), /wrong value/);
+  // "refused" and "escalate" are text: "true" on the one the outcome already names is dropped, "false" means null; "true" with no such outcome still fails
+  assert.equal(why(good("a-12d", { expect: { outcome: "refuse", summary: "x", assertions: [{ path: "refused", op: "true" }, { path: "output.total", op: "eq", value: 0 }] } })), "");
+  assert.equal(why(good("a-12e", { expect: { outcome: "escalate", summary: "x", assertions: [{ path: "escalate", op: "true", value: true }, { path: "refused", op: "false" }] } })), "");
+  assert.match(why(good("a-12f", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "refused", op: "true" }] } })), /is text/);
+  assert.match(why(good("a-12g", { expect: { outcome: "refuse", summary: "x", assertions: [{ path: "refused", op: "true" }] } })), /assertions/);
   assert.match(why(good("a-13", { confidence: "certain" })), /confidence/);
   assert.match(why("not an object"), /not an object/);
   // an id that is already used is only a label clash: the sound case is kept under the next free id, never thrown away
@@ -263,7 +268,7 @@ test("a case must be runnable: fee tasks need a complete file, prepare is for ve
   assert.match(why(good("r-3", { input: inp({ prepare: ["T11"] }) })), /only Document Verification tasks/);
   assert.equal(why(good("r-4", { input: inp({ seed: { status: "complete", late: true } }) })), "");
   assert.match(why(good("r-4b", { input: inp({ seed: { status: "complete", late: true, base_fee: 1 } }) })), /seed is malformed/);
-  assert.match(why(good("r-5", { expect: { outcome: "escalate", summary: "x", assertions: [{ path: "escalate", op: "true" }] } })), /is text/);
+  assert.match(why(good("r-5", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "escalate", op: "true" }] } })), /is text/);
   assert.equal(why(good("r-6", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "output.received.0.amount", op: "eq", value: 2200 }] } })), "");
   assert.deepEqual(checkExpectation({ outcome: "produce", summary: "x", assertions: [{ path: "output.received.0.amount", op: "eq", value: 2200 }] }, { ok: true, output: { received: [{ amount: 2200 }] } }), []);
 });
