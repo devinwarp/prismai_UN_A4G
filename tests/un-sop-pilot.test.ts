@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { SijilBlockedError } from "../src/lib/llm.ts";
-import { approvedSopCases, bestSopRound, finishBatch, roundScore, runSopCase, tuningPrompt, type SopPilotCase, type SopPilotJob } from "../src/lib/un/sop-pilot.ts";
+import { approvedSopCases, bestSopRound, CHANNEL_RULE, finishBatch, roundScore, runSopCase, tuningPrompt, type SopPilotCase, type SopPilotJob } from "../src/lib/un/sop-pilot.ts";
 import { coverage } from "../src/lib/un/test-derive.ts";
 import { appendTest, EMPTY_TESTSET, plan, replayTestSet, verifyTest } from "../src/lib/un/test-sets.ts";
 import { blueprintOf, generate, sopCaseSlot, type Ctx } from "../src/lib/un/testgen.ts";
@@ -186,4 +186,18 @@ test("one attempt is short enough that the retry fits inside the step's limit", 
   const max = Number(/export const maxDuration = (\d+)/.exec(route)![1]) * 1000;
   assert.ok(2 * timeout < max, `${2 * timeout} ms for two attempts must be under ${max} ms`);
   assert.match(route, /timeoutMs: CASE_TIMEOUT_MS/);
+});
+
+test("the agent is told one rule for when to do the task, escalate and refuse, in the runner's instructions and not in the skill", async () => {
+  const [functional] = await suite();
+  let system = "";
+  await runSopCase(functional, context, async (p: { system: string }) => { system = p.system; return answer("manager_review"); });
+  assert.ok(system.includes(CHANNEL_RULE), "the runner gives the agent the rule");
+  assert.match(CHANNEL_RULE, /Do the task, with ok true/);
+  assert.match(CHANNEL_RULE, /Escalate, with ok false and escalate naming the role/);
+  assert.match(CHANNEL_RULE, /Refuse, with ok false and refused saying why/);
+  assert.match(CHANNEL_RULE, /returned, not opened or rejected/, "a negative decision the SOP defines is doing the task");
+  assert.match(CHANNEL_RULE, /Never put a refusal or an escalation in output\.answer with ok true/);
+  // the compiled skill is not changed by it: its text is part of the fingerprint every approved test is written against
+  assert.ok(!readFileSync("src/lib/un/output-contract.ts", "utf8").includes("Escalate, with ok false"));
 });
