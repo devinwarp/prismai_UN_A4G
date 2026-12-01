@@ -73,6 +73,9 @@ test("each rejection rule drops the case and says why", () => {
   assert.match(why(good("a-10", { expect: { outcome: "produce", summary: "x", assertions: [] } })), /assertions/);
   assert.match(why(good("a-11", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "output.total", op: "approx", value: 1 }] } })), /unknown path or operator/);
   assert.match(why(good("a-12", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "output.total", op: "eq" }] } })), /wrong value/);
+  // a value that only repeats the operator ({"op":"true","value":true}) is dropped; one that contradicts it still fails
+  assert.equal(why(good("a-12b", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "ok", op: "true", value: true }, { path: "output.total", op: "gte", value: 1 }] } })), "");
+  assert.match(why(good("a-12c", { expect: { outcome: "produce", summary: "x", assertions: [{ path: "ok", op: "true", value: false }] } })), /wrong value/);
   assert.match(why(good("a-13", { confidence: "certain" })), /confidence/);
   assert.match(why("not an object"), /not an object/);
   // an id that is already used is only a label clash: the sound case is kept under the next free id, never thrown away

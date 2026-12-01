@@ -293,6 +293,8 @@ export function validateCase(raw: unknown, ctx: Ctx, seen: Set<string>): { ok: t
   for (const a of ex.assertions) {
     if (!isObj(a) || typeof a.path !== "string" || !PATH.test(a.path) || !(OPS as readonly string[]).includes(a.op as string)) return fail(id, "an assertion has an unknown path or operator");
     if (["true", "false"].includes(a.op as string) && (a.path === "escalate" || a.path === "refused")) return fail(id, `${a.path} is text: use contains, eq or null, not ${a.op}`);
+    // the model often writes {"op":"true","value":true}: a value that only repeats the operator is dropped, not a reason to lose the whole case (a contradicting value still fails)
+    if ((a.op === "true" && a.value === true) || (a.op === "false" && a.value === false) || (a.op === "null" && a.value === null)) delete a.value;
     const needsValue = !["true", "false", "null"].includes(a.op as string);
     if (needsValue ? !["string", "number", "boolean"].includes(typeof a.value) : a.value !== undefined) return fail(id, `an assertion on ${a.path} has the wrong value for "${a.op}"`);
     if (["gte", "lte"].includes(a.op as string) && typeof a.value !== "number") return fail(id, "gte and lte need a number");
