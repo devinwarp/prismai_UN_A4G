@@ -12,7 +12,7 @@ import { isUuid } from "@/lib/un/model";
 import { savePilot } from "@/lib/un/pilot-store";
 import { prices } from "@/lib/un/price-store";
 import { loadUseCase } from "@/lib/un/sijil-store";
-import { loadSop } from "@/lib/un/sop-kb";
+import { chunksInStep, loadSop } from "@/lib/un/sop-kb";
 import { checkSopKbFor } from "@/lib/un/sop-kb-app";
 import {
   approvedSopCases, bestSopRound, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_BATCH_SIZE, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
@@ -85,7 +85,7 @@ async function approved(scope: PilotScope) {
   const kb = attached ? await checkSopKbFor(orgId, attached.sop_id, attached.version) : { ok: false, reason: "No SOP is attached." };
   if (!kb.ok) return { error: `The SOP's knowledge base cannot be used by an automated agent: ${kb.reason}` };
   const loaded = loadSop(need.sopId).chunks;
-  if (loaded.length !== need.sop.chunks.length || need.sop.chunks.some((c, i) => loaded[i]?.chunk_id !== c.chunk_id || loaded[i]?.chunk_sha256 !== c.chunk_sha256)) {
+  if (!chunksInStep(loaded, need.sop.chunks)) {
     return { error: "The knowledge base is not in step with the attached SOP version. Build it again on the SOP page." };
   }
   return { context: need.sop, skill, cases, testHash: set.approved.hash, paramsHash: params.hash, params: params.params, sopId: need.sopId };

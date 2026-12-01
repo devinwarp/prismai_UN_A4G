@@ -18,9 +18,12 @@ export default function KbStatus({ ucId, kb, canEdit, frozen }: { ucId: string; 
   async function build() {
     setBusy(true); setMsg(null);
     try {
-      const res = await fetch(`/api/admin/un/use-cases/${ucId}/profiles`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "build_kb" }) });
-      const data = (await res.json().catch(() => ({}))) as { kb?: { ok?: boolean; reason?: string }; error?: string };
-      setMsg(res.ok && data.kb?.ok ? { ok: true, text: t("su.auto.kb.ok", "Knowledge base ready.") } : { ok: false, text: data.kb?.reason ?? data.error ?? t("gt.failed", "The request failed.") });
+      const res = await fetch(`/api/admin/un/use-cases/${ucId}/profiles`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "build_kb", force: kb.ok }) });
+      const data = (await res.json().catch(() => ({}))) as { kb?: { ok?: boolean; reason?: string; built?: { chunks?: number; vectors?: boolean } }; error?: string };
+      const built = data.kb?.built;
+      setMsg(res.ok && data.kb?.ok
+        ? built ? { ok: true, text: t("kb.status.rebuilt", "Rebuilt: {n} passages, {v}.").replace("{n}", String(built.chunks ?? 0)).replace("{v}", built.vectors ? t("kb.status.vec", "all with vectors") : t("kb.status.novec", "without vectors")) } : null
+        : { ok: false, text: data.kb?.reason ?? data.error ?? t("gt.failed", "The request failed.") });
     } catch {
       setMsg({ ok: false, text: t("gt.failed", "The request failed.") });
     }
@@ -38,7 +41,7 @@ export default function KbStatus({ ucId, kb, canEdit, frozen }: { ucId: string; 
           {busy ? t("kb.status.working", "Building…") : kb.ok ? t("kb.status.rebuild", "Rebuild the knowledge base") : t("su.auto.kb.build", "Build the knowledge base")}
         </button>
       )}
-      {msg && !msg.ok && <p className="mt-1 text-sm" role="status">✕ {msg.text}</p>}
+      {msg && <p className="mt-1 text-sm" role="status">{msg.ok ? "✓" : "✕"} {msg.text}</p>}
     </div>
   );
 }

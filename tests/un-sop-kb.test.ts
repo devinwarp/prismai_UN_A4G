@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { chunkSop, extractSkill, loadSop, requireVectorised, searchSop, searchSopForAgent, sopMetaFrom, vectorStatus, type SopChunk, type SopVectorFile } from "../src/lib/un/sop-kb.ts";
+import { chunkSop, chunksInStep, extractSkill, loadSop, requireVectorised, searchSop, searchSopForAgent, sopMetaFrom, vectorStatus, type SopChunk, type SopVectorFile } from "../src/lib/un/sop-kb.ts";
 
 const FILE = "data/sops/uc02-trade-licence-renewal-sop.md";
 const md = readFileSync(FILE, "utf8");
@@ -62,4 +62,29 @@ test("skill extraction: the profile's own tasks, verbatim, with its limits; unkn
   assert.ok(s.markdown.includes("request_outside_information") && s.markdown.includes("Thought, Action, Observation"));
   assert.throws(() => extractSkill(meta.sopId, "Chief Wizard"), /no job profile/);
   assert.throws(() => extractSkill("SOP-DOES-NOT-EXIST", "Document Verification Analyst"), /cannot be used by an automated agent/);
+});
+
+test("a knowledge base is in step with the tests when it holds the same passages, whatever order the store returns them in", () => {
+  // the store lists a knowledge base's chunks sorted by id (S1, S10, S2 ...); the tests are written against them in document order
+  const sorted = [...chunks].sort((a, b) => (a.chunk_id < b.chunk_id ? -1 : 1));
+  assert.notDeepEqual(sorted.map((c) => c.chunk_id), chunks.map((c) => c.chunk_id), "the two orders really differ for this SOP");
+  assert.equal(chunksInStep(sorted, chunks), true);
+  assert.equal(chunksInStep([...chunks].reverse(), chunks), true);
+  assert.equal(chunksInStep(chunks, chunks), true);
+  // a changed passage, a missing one, an extra one and a repeated id are all still out of step
+  assert.equal(chunksInStep(chunks.map((c, i) => (i === 3 ? { ...c, chunk_sha256: "0".repeat(64) } : c)), chunks), false);
+  assert.equal(chunksInStep(chunks.slice(1), chunks), false);
+  assert.equal(chunksInStep([...chunks, { ...chunks[0], chunk_id: `${meta.sopId}#extra` }], chunks), false);
+  assert.equal(chunksInStep([...chunks.slice(0, -1), chunks[0]], chunks), false);
+  const route = readFileSync("src/app/api/admin/un/use-cases/[id]/pilot/sop/route.ts", "utf8");
+  assert.match(route, /!chunksInStep\(loaded, need\.sop\.chunks\)/, "the pilot uses it");
+});
+
+test("the Rebuild button rebuilds a knowledge base that is already ready, and says what it built", () => {
+  const route = readFileSync("src/app/api/admin/un/use-cases/[id]/profiles/route.ts", "utf8");
+  assert.match(route, /if \(check\.ok && !force\) return check;/);
+  assert.match(route, /readyKb\(att\.sop_id, att\.version, b\.force === true\)/);
+  const ui = readFileSync("src/app/admin/federal/_components/KbStatus.tsx", "utf8");
+  assert.match(ui, /action: "build_kb", force: kb\.ok/);
+  assert.match(ui, /kb\.status\.rebuilt/);
 });
