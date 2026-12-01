@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { roundScore } from "@/lib/un/sop-pilot-score";
+import { heartbeat, minutesLeft, tally, titleOf } from "@/lib/un/sop-pilot-progress";
 import type { SopPilotJob, SopPilotResult, SopPilotRound } from "@/lib/un/sop-pilot";
 import { btnGhost, btnPrimary, card, field, scrollFocus } from "../../../_components/ui";
 
@@ -60,7 +61,7 @@ function doingNow(job: SopPilotJob): string {
 
 function Outcome({ r }: { r: SopPilotResult }) {
   if (r.status === "error") return <span>⚠ Unavailable</span>;
-  if (r.status === "blocked_by_sijil") return <span>{r.passed ? "✓ Blocked as expected" : "✕ Blocked, not expected"}</span>;
+  if (r.status === "blocked_by_sijil") return <span>{r.passed ? "✓ Blocked as expected" : "✕ Blocked, but the test expected another outcome"}</span>;
   return r.passed ? <span className="text-lit-deep">✓ Passed</span> : <span className="text-ember">✕ Failed</span>;
 }
 
@@ -72,7 +73,7 @@ function Results({ round, job, label }: { round: SopPilotRound; job: SopPilotJob
         <thead><tr className="text-xs text-ink-soft"><th scope="col" className="py-1 pe-3 text-start font-normal">Test</th><th scope="col" className="py-1 pe-3 text-start font-normal">Result</th><th scope="col" className="py-1 text-start font-normal">Why</th></tr></thead>
         <tbody>
           {round.results.map((t, i) => {
-            const title = job.cases?.find((c) => c.id === t.id)?.title ?? t.title;
+            const title = titleOf(job.cases?.find((c) => c.id === t.id)?.title ?? t.title);
             return (
               <tr key={`${t.id}-${t.rep ?? 1}-${i}`} className="border-t border-line align-top">
                 <th scope="row" className="max-w-[28ch] py-2 pe-3 text-start font-normal">{title}{(t.rep ?? 1) > 1 || job.mode === "certify" ? <span className="text-xs text-ink-soft"> · run {t.rep ?? 1}</span> : null}</th>
@@ -251,6 +252,10 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
   const limits = data.limits ?? job?.limits ?? { run: 200, day: 600 };
   const round = job?.rounds.at(-1);
   const stale = !!job && running && clock !== null && clock - Date.parse(job.updatedAt ?? job.startedAt) > STALE_MS;
+  const beat = job && running && clock !== null ? heartbeat({ startedAt: job.startedAt, updatedAt: job.updatedAt, now: clock }) : null;
+  const quiet = !!beat?.quiet;
+  const counts = round ? tally(round.results) : null;
+  const left = job && round && clock !== null ? minutesLeft({ mode: job.mode, startedAt: job.startedAt, now: clock, cases: job.cases, results: round.results, roundNo: job.rounds.length }) : null;
   const canControl = job?.mode === "tune" ? mayTune : mayRun;
   const finished = !!loopJob && loopJob.status !== "running";
 
@@ -271,7 +276,7 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
           {running ? (
             <>
               {canControl && <button type="button" className={btnGhost} disabled={busy} onClick={() => void stop()}>Stop the run</button>}
-              {canControl && stale && <button type="button" className={btnPrimary} disabled={busy} onClick={() => void resume()}>Resume on the server</button>}
+              {canControl && quiet && <button type="button" className={btnPrimary} disabled={busy} onClick={() => void resume()}>Resume on the server</button>}
             </>
           ) : (
             <>
@@ -293,7 +298,20 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
       {job && (
         <div className="mt-5 border-t border-line pt-4" aria-live="polite">
           <p className="text-sm font-medium" role="status">{statusWord(job)}</p>
-          {running && <p className="mt-1 text-sm" data-testid="doing-now">{doingNow(job)}{stale ? " · waiting for the server to continue" : ""}</p>}
+          {running && <p className="mt-1 text-sm" data-testid="doing-now">{doingNow(job)}</p>}
+          {running && counts && (
+            <p className="mt-1 text-sm tabular-nums" data-testid="pilot-tally">
+              {counts.done} of {job.caseCount} done · <span className="text-lit-deep">{counts.passed} passed</span> · <span className={counts.failed ? "text-ember" : undefined}>{counts.failed} failed</span>
+              {counts.blockedAsExpected > 0 ? ` · ${counts.blockedAsExpected} blocked by Sijil, as expected` : ""}{counts.unavailable > 0 ? ` · ${counts.unavailable} got no answer` : ""}
+            </p>
+          )}
+          {running && beat && (
+            <p className={`mt-1 text-xs tabular-nums ${quiet ? "font-medium text-ember" : "text-ink-soft"}`} data-testid="pilot-heartbeat">
+              {quiet
+                ? `✕ No update for ${beat.updated}. The server may have stopped: press Resume on the server.`
+                : `Running for ${beat.running} · last update ${beat.updated} ago${left !== null ? ` · about ${left} min left` : ""}${stale ? " · working on the next batch of tests" : ""}`}
+            </p>
+          )}
           {round && (
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <div>
@@ -309,7 +327,7 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
             </div>
           )}
           {running && job.cases && round && job.mode !== "certify" && !roundScore(round, job.caseCount).complete && (
-            <p className="mt-2 text-xs text-ink-soft">Running now: {job.cases.slice(round.results.length, round.results.length + 3).map((c) => c.title).join(" · ")}</p>
+            <p className="mt-2 text-xs text-ink-soft">Running now: {job.cases.slice(round.results.length, round.results.length + 3).map((c) => titleOf(c.title)).join(" · ")}</p>
           )}
           <p className="mt-3 text-xs text-ink-soft tabular-nums">
             Model calls this run: {job.calls ?? 0} of {limits.run} · today for this use case: {data.dayCalls ?? "?"} of {limits.day} · time working: {duration(job.elapsedMs ?? 0)} · cost: {usd(job.costUsd)} · {job.model}
