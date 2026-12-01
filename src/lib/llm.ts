@@ -21,6 +21,8 @@ interface ChatRequestOpts {
   json?: boolean;
   /** Override CHAT_MODEL for this call. */
   model?: string;
+  /** Let the model reason even where reasoning is off by default (see requestBody): for judgment calls. */
+  think?: boolean;
   /** Repeatable sampling: temperature 0 + this seed. Best effort —
    * OpenRouter drops params a model doesn't support (Sonnet takes
    * neither; reasoning models ignore temperature), so code-computed
@@ -67,7 +69,9 @@ function requestBody(opts: ChatRequestOpts): Record<string, unknown> {
     // against max_tokens — at default effort a big JSON reply got cut off
     // mid-object. Low effort keeps thinking small; every call here is
     // structured extraction or chat, not hard reasoning.
-    reasoning: { effort: "low" },
+    // DeepSeek on OpenRouter does not keep to it: its thinking used up the limit (cut-off test cases, empty
+    // translations), so it is switched off unless the call asks to think. A per-call endpoint is left as it was.
+    reasoning: !opts.think && !opts.baseUrl && !process.env.LLM_BASE_URL && (opts.model ?? CHAT_MODEL).startsWith("deepseek/") ? { enabled: false } : { effort: "low" },
     ...(opts.json ? { response_format: { type: "json_object" } } : {}),
     ...(opts.seed !== undefined ? { temperature: 0, seed: opts.seed } : {}),
   };

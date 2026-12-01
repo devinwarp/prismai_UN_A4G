@@ -89,7 +89,7 @@ export async function POST(request: Request, { params }: Ctx) {
     // the judge is shown the SOP passages each run cited, so it can check a figure against the source instead of guessing
     const sopId = await loadAttachedSop(who.org_id!, id);
     const passages = new Map((sopId ? loadSop(sopId).chunks : []).map((c) => [c.chunk_id, c.text.split("\n").slice(1).join("\n")] as const));
-    const judgments = await judgeTests(({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], maxTokens: 1500, timeoutMs: 60_000, seed: 7, model }), goals, testsToJudge(pilot.run_records, titles, passages));
+    const judgments = await judgeTests(({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], maxTokens: 1500, timeoutMs: 60_000, seed: 7, think: true, model }), goals, testsToJudge(pilot.run_records, titles, passages));
     action = { type: "judge", pilot_id: pilotId, model, judgments, goals };
   } else if (act === "approve") {
     const a = resolveApprover(b.approver, await approversForUseCase(who.org_id!, id));
