@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { tr } from "@/lib/un/i18n/dict";
+import KbStatus from "../_components/KbStatus";
 import { fill } from "../_components/labels";
 import { useLang } from "../_components/Lang";
 import { btnGhost, btnPrimary } from "../_components/ui";
@@ -49,15 +50,6 @@ function Card({ row, canEdit }: { row: AutomationRow; canEdit: boolean }) {
     router.refresh();
   }
 
-  async function build() {
-    setBusy(true); setMsg(null);
-    const r = await call(row.id, { action: "build_kb" });
-    setBusy(false);
-    const kb = r.data.kb as { ok?: boolean; reason?: string } | undefined;
-    setMsg(r.ok && kb?.ok ? { ok: true, text: t("su.auto.kb.ok", "Knowledge base ready.") } : { ok: false, text: kb?.reason ?? String(r.data.error ?? t("gt.failed", "The request failed.")) });
-    router.refresh();
-  }
-
   return (
     <li className="rounded-lg border border-line p-3">
       <p className="text-sm font-medium"><bdi dir="ltr" className="font-mono text-xs">{row.code}</bdi> · {row.title}</p>
@@ -65,10 +57,7 @@ function Card({ row, canEdit }: { row: AutomationRow; canEdit: boolean }) {
         <p className="mt-1 text-sm text-ink-soft">{t("su.auto.nosop", "Attach this use case's SOP above first.")}</p>
       ) : (
         <>
-          <p className="mt-1 text-sm" role="status">
-            {row.kb.ok ? <span className="text-lit-deep">✓ {t("su.auto.kb.ok", "Knowledge base ready.")}</span> : <span>✕ {row.kb.reason}</span>}
-          </p>
-          {!row.kb.ok && !readOnly && <button type="button" className={`${btnGhost} mt-2`} disabled={busy} onClick={() => void build()}>{t("su.auto.kb.build", "Build the knowledge base")}</button>}
+          <KbStatus ucId={row.id} kb={row.kb} canEdit={canEdit} frozen={row.frozen} />
           {row.profiles.length === 0 ? (
             <p className="mt-2 text-sm text-ink-soft">{t("su.auto.noprofiles", "No job profiles were found in this SOP.")}</p>
           ) : (
