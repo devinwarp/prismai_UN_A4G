@@ -6,7 +6,7 @@ import { defaultManifest, manifestOfSkill } from "../src/lib/un/skill-compile.ts
 test("a skill copied from an unstructured SOP has no tool allow-list; a compiled one carries its list", () => {
   assert.equal(manifestOfSkill("# skill\nplain text, no manifest"), null);
   const compiled = `# skill\n<!-- tool-manifest\n${JSON.stringify(defaultManifest())}\n-->`;
-  assert.deepEqual(manifestOfSkill(compiled)?.tools.map((t) => t.name), ["search_sop", "request_outside_information", "finish"]);
+  assert.deepEqual(manifestOfSkill(compiled)?.tools.map((t) => t.name), ["search_sop", "request_outside_information"]);
 });
 
 test("the front end says so where it matters: the Tests page, the Pilot page and the SOP page, with the way to fix it", () => {

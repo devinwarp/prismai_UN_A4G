@@ -6,6 +6,7 @@ import { holdersOfTitle } from "@/lib/un/authz";
 import { loadPeople } from "@/lib/un/roles-store";
 import { isUuid } from "@/lib/un/model";
 import type { OutputContract } from "@/lib/un/output-contract";
+import { validateTools } from "@/lib/un/tool-list";
 import { appendContract, approvedContractMap, CONTRACT_AGENT, contractSigner, contractsDrifted, contractsHash, planContracts, replayContracts, validateContracts, verifyContracts, type ContractAction, type ContractEntry, type ContractState } from "@/lib/un/output-contract-log";
 import { appendContractLog, loadContractLog } from "@/lib/un/output-contract-store";
 import { loadAttachedSop, loadProfileRows } from "@/lib/un/profiles-store";
@@ -147,9 +148,13 @@ export async function POST(request: Request, { params }: Ctx) {
   if (act === "approve" && b.tasks !== undefined) {
     const v = validateContracts(b.tasks, p.taskIds);
     if (!v.ok) return bad(v.error);
-    const same = state.pending && contractsHash(v.tasks) === contractsHash(state.pending.tasks);
+    // the tool allow-list the person assigned at the review (null: none assigned); when the body says nothing about it the waiting proposal's stays
+    const tools = b.tools === undefined ? state.pending?.tools : b.tools === null ? undefined : b.tools;
+    const checked = tools === undefined ? { ok: true as const, tools: undefined } : validateTools(tools);
+    if (!checked.ok) return bad(checked.error);
+    const same = state.pending && contractsHash(v.tasks, checked.tools) === contractsHash(state.pending.tasks, state.pending.tools);
     if (!same) {
-      const prop = planContracts(state, { type: "propose", tasks: v.tasks, source: "person", note: text(b.note, 500) || undefined }, who.id, p.taskIds);
+      const prop = planContracts(state, { type: "propose", tasks: v.tasks, ...(checked.tools !== undefined ? { tools: checked.tools } : {}), source: "person", note: text(b.note, 500) || undefined }, who.id, p.taskIds);
       if (!prop.ok) return bad(prop.error);
       const w1 = await append(prop.kind, who.email ?? who.id, prop.payload);
       if (w1.err) return fail(w1.err);
@@ -157,7 +162,7 @@ export async function POST(request: Request, { params }: Ctx) {
     }
   }
   let action: ContractAction;
-  if (act === "propose") action = { type: "propose", tasks: b.tasks, source: "person", note: text(b.note, 500) || undefined };
+  if (act === "propose") action = { type: "propose", tasks: b.tasks, ...(b.tools !== undefined && b.tools !== null ? { tools: b.tools } : {}), source: "person", note: text(b.note, 500) || undefined };
   else if (act === "approve") {
     // the approver is who signs, in the capacity they signed in: never chosen from a list
     action = { type: "approve", approver: signer!.ok ? signer!.approver : { title: "", source: "" } };

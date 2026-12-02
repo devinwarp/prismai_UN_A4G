@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { contractLines, contractOf, type OutputContract } from "./output-contract.ts";
+import { BASE_TOOLS, type ToolManifest, type ToolSpec } from "./tool-list.ts";
 import { ownedBy } from "./sop/owners.ts";
 import type { SkillFile, SopChunk } from "./sop-kb.ts";
 
@@ -9,27 +10,13 @@ import type { SkillFile, SopChunk } from "./sop-kb.ts";
 // with a validation report. Every statement of the SOP is still the SOP's own words; the compiler adds only fixed operating rules, never SOP content.
 // Pure. An SOP that was not structured keeps its existing skill (sop-kb skillFromChunks), so no existing skill, test or pilot hash changes.
 
-export interface ToolSpec {
-  name: string; purpose: string; input: string; output: string;
-  /** read: looks something up. write: records something. send: sends something outside. */
-  permission: "read" | "write" | "send";
-  /** person: a person must release what the tool produces before it takes effect. */
-  release: "none" | "person";
-  /** The SOP line that justifies the tool, or why the platform provides it. */
-  justified_by: string;
-  /** false: the tool is needed (a task uses the system) but the entity has not registered an integration, so the agent cannot call it yet. Absent means callable. */
-  callable?: boolean;
-  /** The system a needs-integration tool stands for. */
-  system?: string;
-}
-export interface ToolManifest { version: 1; tools: ToolSpec[] }
+// the tool types and the two base tools live in tool-list.ts (pure, so the SOP page can use them too)
+export type { ToolSpec, ToolManifest } from "./tool-list.ts";
 
-/** The tools every agent has: look up the SOP, ask a person about what the SOP does not cover, and hand back the answer. Read-only or released by a person. */
-export const DEFAULT_TOOLS: ToolSpec[] = [
-  { name: "search_sop", purpose: "Look up passages of this SOP's knowledge base", input: "a search query in the SOP's own words", output: "passages with their ids", permission: "read", release: "none", justified_by: "Platform: every agent retrieves and cites before it acts" },
-  { name: "request_outside_information", purpose: "Ask a person about something the SOP does not cover", input: "the question and what was tried", output: "a request in the people queue", permission: "write", release: "person", justified_by: "Platform: the agent never answers outside the SOP from memory" },
-  { name: "finish", purpose: "Return the answer for this task", input: "the answer, its citations and whether a person must review it", output: "the answer", permission: "read", release: "none", justified_by: "Platform: ends the task" },
-];
+/** The tools every agent has: look up the SOP and ask a person about what the SOP does not cover. The reply step ("finish") is not a tool and is not listed. */
+export const DEFAULT_TOOLS: ToolSpec[] = BASE_TOOLS;
+/** The end of the reply, accepted whenever an agent names it, so an agent that still writes it is not failed for it. It is not on any list. */
+const FINISH_STEP: ToolSpec = { name: "finish", purpose: "Return the answer for this task", input: "the answer", output: "the answer", permission: "read", release: "none", justified_by: "Platform: the end of the reply, not a tool" };
 export const defaultManifest = (): ToolManifest => ({ version: 1, tools: DEFAULT_TOOLS.map((t) => ({ ...t })) });
 
 export type ToolDecision = { ok: true; tool: ToolSpec } | { ok: false; code: "not_listed" | "malformed" | "not_available"; reason: string };
@@ -38,6 +25,7 @@ export type ToolDecision = { ok: true; tool: ToolSpec } | { ok: false; code: "no
 export function checkToolCall(manifest: ToolManifest, call: unknown): ToolDecision {
   const name = typeof call === "string" ? call : call && typeof call === "object" ? (call as { tool?: unknown; name?: unknown }).tool ?? (call as { name?: unknown }).name : undefined;
   if (typeof name !== "string" || !name.trim()) return { ok: false, code: "malformed", reason: "A tool call must name the tool." };
+  if (name.trim() === "finish") return { ok: true, tool: FINISH_STEP };
   const tool = manifest.tools.find((t) => t.name === name.trim());
   if (tool && tool.callable === false) return { ok: false, code: "not_available", reason: `The tool "${tool.name}" (${tool.system ?? "a system"}) is needed but the entity has not registered an integration for it, so it cannot be called yet.` };
   return tool ? { ok: true, tool } : { ok: false, code: "not_listed", reason: `The tool "${name.trim()}" is not on this job profile's allow-list (${manifest.tools.map((t) => t.name).join(", ")}).` };
@@ -57,6 +45,25 @@ export function checkToolRequests(manifest: ToolManifest, output: unknown): { re
 }
 
 const MANIFEST_OPEN = "<!-- tool-manifest";
+
+/** The allow-list section of a skill: the table a reader sees, the note about a tool that cannot be called yet, and the manifest block the pilot reads (manifestOfSkill). One writer, used by the
+ * compiled skill and by the skill of a job profile whose list a person approved. */
+export function toolSectionLines(manifest: ToolManifest, notYet: boolean): string[] {
+  return [
+    "## Tools you may use (allow-list)",
+    "Only these tools. A call to any other tool is denied and logged.",
+    "",
+    "| Tool | Purpose | Permission | A person releases it | Available | Why it is allowed |",
+    "|---|---|---|---|---|---|",
+    ...manifest.tools.map((t) => `| \`${t.name}\` | ${t.purpose} | ${t.permission} | ${t.release === "person" ? "yes" : "no"} | ${t.callable === false ? "not yet: no integration is registered" : "yes"} | ${t.justified_by} |`),
+    ...(notYet ? ["", "A tool marked \"not yet\" is one your tasks need but cannot call yet. Do not say the step was done. Write the entry or action you would make in `output.facts`, set `needs_human` to true, and a person makes it."] : []),
+    "",
+    `${MANIFEST_OPEN}`,
+    JSON.stringify(manifest, null, 2),
+    "-->",
+    "",
+  ];
+}
 /** The manifest a skill carries, or null for a skill without one. */
 export function manifestOfSkill(markdown: string): ToolManifest | null {
   const m = new RegExp(`${MANIFEST_OPEN}\\n([\\s\\S]*?)\\n-->`).exec(markdown);
@@ -223,18 +230,7 @@ export function compileSkill(sopId: string, profile: string, chunks: SopChunk[],
     "- Answer in the language of the request, in plain, short sentences. Use the SOP's own terms for statuses and documents.",
     "- Never promise a result, a date or a benefit the SOP does not state. Any message to a person from an AI is disclosed as AI-generated by the platform; do not hide or remove it.",
     "",
-    "## Tools you may use (allow-list)",
-    "Only these tools. A call to any other tool is denied and logged.",
-    "",
-    "| Tool | Purpose | Permission | A person releases it | Available | Why it is allowed |",
-    "|---|---|---|---|---|---|",
-    ...manifest.tools.map((t) => `| \`${t.name}\` | ${t.purpose} | ${t.permission} | ${t.release === "person" ? "yes" : "no"} | ${t.callable === false ? "not yet: no integration is registered" : "yes"} | ${t.justified_by} |`),
-    ...(needs.length ? ["", "A tool marked \"not yet\" is one your tasks need but cannot call yet. Do not say the step was done. Write the entry or action you would make in `output.facts`, set `needs_human` to true, and a person makes it."] : []),
-    "",
-    `${MANIFEST_OPEN}`,
-    manifestJson,
-    "-->",
-    "",
+    ...toolSectionLines(manifest, needs.length > 0),
     ...routingLines(chunks),
     "## Your tasks",
     ...tasks.flatMap((t) => { const id = t.chunk_id.split("#")[1]; const text = body(t).replace(/^- \*\*Job profile:\*\*[^\n]*\n?/, ""); return [`### ${id}`, text, ...(contracts ? contractLines(contracts.get(id) ?? contractOf(id, text), contractOf(id, text).output) : []), ""]; }),
