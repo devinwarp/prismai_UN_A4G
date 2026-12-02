@@ -7,6 +7,7 @@ import type { GenState } from "@/lib/un/testgen";
 import type { FocusFamily } from "@/lib/un/testgen-focus";
 import { useLang } from "../../../_components/Lang";
 import { btnGhost, btnPrimary, card, field } from "../../../_components/ui";
+import { WriteTest, type Prefill } from "./WriteTest";
 
 type Chain = { ok: boolean };
 
@@ -26,6 +27,8 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
   const [error, setError] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [why, setWhy] = useState("");
+  // the form for writing a test (null: closed; "new": blank; a Prefill: a revision of a proposal)
+  const [writing, setWriting] = useState<Prefill | "new" | null>(null);
   const send = async (body: object) => {
     setBusy(true); setError(null);
     const res = await fetch(`/api/admin/un/use-cases/${useCaseId}/testgen`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile, ...body }) });
@@ -95,6 +98,8 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
       ) : (
         <p className="mt-3 text-sm font-medium">{tr(lang, "tg.readonly", "Read only. Generating cases needs the scenario propose permission.")}</p>
       )}
+      {mayPropose && !writing && <button type="button" className={`${btnGhost} mt-3`} onClick={() => setWriting("new")}>{tr(lang, "wt.open", "Write a test yourself")}</button>}
+      {mayPropose && writing && <WriteTest key={writing === "new" ? "new" : writing.revises} useCaseId={useCaseId} profile={profile} tasks={tasks} prefill={writing === "new" ? null : writing} onClose={() => setWriting(null)} />}
       {error && <p role="alert" className="mt-2 text-sm" style={{ color: "var(--color-v-nogo)" }}>{error}</p>}
       {steps && (
         <ul className="mt-3 space-y-1 text-sm" role="status" aria-live="polite">
@@ -164,6 +169,7 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
                 ) : (
                   <div className="flex gap-2">
                     {st === "proposed" && <button type="button" className={btnPrimary} disabled={busy} onClick={() => send({ action: "accept", case_id: c.id })}>{tr(lang, "tg.approve", "Approve into the test set")}</button>}
+                    {mayPropose && c.input.kind === "sop" && <button type="button" className={btnGhost} disabled={busy} onClick={() => { setWriting({ revises: c.id, wasAccepted: st === "accepted", task: c.input.task, family: c.family, title: c.title, request: c.input.kind === "sop" ? c.input.request : "", outcome: c.expect.outcome, checks: c.expect.assertions.map((a) => ({ path: a.path, op: a.op, ...(a.value === undefined ? {} : { value: a.value }) })), reason: c.rationale }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{tr(lang, "wt.revise", "Revise")}</button>}
                     <button type="button" className={btnGhost} disabled={busy} onClick={() => setRejecting(c.id)}>{st === "accepted" ? tr(lang, "tg.reject.acc", "Reject and take out of the test set") : tr(lang, "tg.reject", "Reject")}</button>
                   </div>
                 )}

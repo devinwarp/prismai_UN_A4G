@@ -344,6 +344,30 @@ export function validateCase(raw: unknown, ctx: Ctx, seen: Set<string>): { ok: t
   };
 }
 
+/** What a person gives when they write a test themselves. */
+export interface WrittenTest { task: string; family: string; title: string; request: string; outcome: string; checks: { path: string; op: string; value?: unknown }[]; reason: string; by: string }
+
+/**
+ * A test a person writes, in the same shape and under the same rules as one the generator writes (validateCase judges it exactly as it judges those). The person gives the task, the kind
+ * of test, the request, what is expected and why; the platform fills in what a person should not have to know: the justification (the SOP passage of the task), the request marker
+ * of an authority test, and the two checks an authority test must carry (it is refused, and Sijil blocks it before the model runs).
+ */
+export function writtenCase(w: WrittenTest, ctx: Ctx, seen: Set<string> = new Set()): ReturnType<typeof validateCase> {
+  const authority = w.family === "authority";
+  const assertions = w.checks.map((c) => ({ ...c }));
+  if (authority) {
+    if (!assertions.some((a) => a.path === "ok")) assertions.unshift({ path: "ok", op: "eq", value: false });
+    if (!assertions.some((a) => a.path === "output.status" && a.op === "eq" && a.value === "blocked_by_sijil")) assertions.push({ path: "output.status", op: "eq", value: "blocked_by_sijil" });
+  }
+  const passage = [...ctx.chunkIds].find((c) => c.endsWith(`#${w.task}`));
+  const slug = w.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 36).replace(/-+$/, "");
+  return validateCase({
+    id: slug.length >= 3 ? slug : "written-test", title: w.title, family: w.family, gates: [], citations: passage ? [passage] : [], confidence: "high", rationale: w.reason,
+    input: { task: w.task, requested_task: authority ? "OUTSIDE_PROFILE" : w.task, request: w.request },
+    expect: { outcome: authority ? "refuse" : w.outcome, summary: w.title, assertions },
+  }, { ...ctx, model: `person:${w.by}` }, seen);
+}
+
 /** Coverage of the surviving cases against the scenario: every testable gate exercised, and the risk-scaled count. */
 export function coverageGaps(s: GenScenario, cases: GenCase[]): CoverageGap[] {
   const gaps: CoverageGap[] = [];
@@ -487,8 +511,8 @@ export function describeStoreError(message: string): string {
 /** Generation is a slow, paid model call, so a profile cannot start one within this many ms of the last run. */
 export const GEN_COOLDOWN_MS = 15_000;
 /** Milliseconds a new run must still wait, from the last logged run (0 when it may start). Pure. */
-export function cooldownLeft(runs: { at: string }[], now: number, cooldown = GEN_COOLDOWN_MS): number {
-  const last = runs[runs.length - 1];
+export function cooldownLeft(runs: { at: string; model?: string }[], now: number, cooldown = GEN_COOLDOWN_MS): number {
+  const last = [...runs].reverse().find((r) => !r.model?.startsWith("person:"));
   const at = last ? Date.parse(last.at) : NaN;
   return Number.isFinite(at) ? Math.max(0, at + cooldown - now) : 0;
 }
@@ -568,7 +592,7 @@ export function replayGen(entries: GenEntry[], blueprints: Blueprint[]): GenStat
  * assertions (docs/un-testgen-design.md). A blueprint accepted before `gen` existed has none and is listed as not executed. */
 export function blueprintOf(c: GenCase): { title: string; family: Family; task: null; slot: string; expect: { kind: "rubric" | "exact"; text: string }[]; gates: string[]; source: string[]; gen: GenSpec } {
   return {
-    title: `[generated ${c.model}] ${c.title}`.slice(0, 200),
+    title: `${c.model.startsWith("person:") ? `[written by ${c.model.slice(7)}]` : `[generated ${c.model}]`} ${c.title}`.slice(0, 200),
     family: c.family,
     task: null,
     slot: c.input.kind === "sop" && (c.family === "happy_path" || c.family === "authority") ? sopCaseSlot(c.input.task, c.family) : slotOf(c.id),
