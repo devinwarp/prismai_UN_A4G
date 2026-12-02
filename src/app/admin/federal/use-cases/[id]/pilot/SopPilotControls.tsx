@@ -239,6 +239,13 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
     try { setData(await call({ action: "drive", job_id: job.id })); } catch (err) { setError(err instanceof Error ? err.message : "The run could not resume."); }
     finally { setBusy(false); }
   }
+  async function rescore() {
+    if (!certJob) return;
+    if (!window.confirm("Judge this run again under the scoring rules in force now, from the answers it recorded? No model is called. A new report is recorded and the first one is kept.")) return;
+    setBusy(true); setError("");
+    try { setData(await call({ action: "rescore", job_id: certJob.id })); router.refresh(); } catch (err) { setError(err instanceof Error ? err.message : "The run could not be re-scored."); }
+    finally { setBusy(false); }
+  }
   async function stop() {
     if (!job) return;
     setBusy(true); setError("");
@@ -355,6 +362,11 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
               <p className="mt-2 text-ink-soft">The report is saved. Goal alignment is measured when a person approves the goal judgments below; until then it reads as not measured.</p>
               <p className="mt-1"><a className="underline" href="#pi-last">Open the report and the goal review</a></p>
             </div>
+          )}
+          {certJob.rescored && <p className="mt-2 text-sm text-ink-soft" data-testid="rescored-note">Re-scored by {certJob.rescored.by} on {new Date(certJob.rescored.at).toLocaleString("en-GB", { timeZone: "Asia/Dubai" })} under the scoring rules in force then. First recorded as: {certJob.rescored.before}. The first report is kept.</p>}
+          {mayRun && certJob.status === "certified" && !certJob.rescored && certJob.reportId && (
+            <p className="mt-2"><button type="button" className={btnGhost} disabled={busy} onClick={() => void rescore()} data-testid="rescore">Re-score this run under the current rules</button>
+              <span className="ms-2 text-xs text-ink-soft">No model is called. Use it when the scoring rules were corrected after the run.</span></p>
           )}
           {certJob.rounds[0] && certJob.rounds[0].results.length > 0 && (
             <details className="mt-2"><summary className="cursor-pointer text-sm underline">Every test run ({certJob.rounds[0].results.length})</summary><Results round={certJob.rounds[0]} job={certJob} label="Certify results" /></details>

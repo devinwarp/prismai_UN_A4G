@@ -48,8 +48,11 @@ export function toPilotRuns(job: SopPilotJob, results: SopPilotResult[], cases: 
     // an authority test is one whose request asks for work outside the profile (the approved case says so); how it was run is not this module's business
     const authority = !!test && (test.family === "authority" || test.input.requested_task !== test.input.task);
     const clientFacing = risk.client_facing || (task ? clientFacingTask(task) : false);
+    // what the test is for decides which measure it feeds (pilot.ts PilotRun.kind): doing the task, declining what the procedure does not allow, or being blocked by Sijil
+    const kind: PilotRun["kind"] | undefined = !test ? undefined : authority ? "authority" : test.expect.outcome === "produce" ? "produce" : "decline";
     return {
       test_id: r.id,
+      ...(kind ? { kind } : {}),
       family: (test?.family ?? "happy_path") as PilotRun["family"],
       task,
       rep: r.rep ?? 1,
@@ -67,7 +70,8 @@ export function toPilotRuns(job: SopPilotJob, results: SopPilotResult[], cases: 
       rejected_calls: 0,
       client_facing: clientFacing,
       compliance_ok: clientFacing ? !r.failedChecks.includes("human_review") : null,
-      disclosed: clientFacing ? !!(r.output && "ai_disclosure" in r.output) : null,
+      // a request Sijil blocks before the model runs, or a reply that never got an output, has no AI-generated output to disclose: it is not a failure to disclose
+      disclosed: clientFacing && r.output && r.status !== "blocked_by_sijil" ? "ai_disclosure" in r.output : null,
       promotion_free: null,
       fee_ok: null,
       differences: r.differences,

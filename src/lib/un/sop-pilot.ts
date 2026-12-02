@@ -98,6 +98,8 @@ export interface SopPilotJob {
   costUsd?: number | null;
   /** Certify: the pilot report recorded for the journey, the release gate and the goal judge. */
   reportId?: string;
+  /** Set when this run was judged again under the scoring rules in force later: the report it was first recorded in (kept) and how it first scored. `reportId` is then the new report. */
+  rescored?: { from: string; at: string; by: string; before: string };
   /** Certify: the tuned guidance this report was certified with (its hash and size; the text is in the certification entry of the tuning log). */
   guidance?: { sha256: string; chars: number };
   report?: { conclusive: boolean; failed: string[]; insufficient: string[]; verdict: string };
@@ -135,6 +137,27 @@ export const BLOCK_PATHS: readonly string[] = ["ok", "output.status", "output.re
  * The test's other assertions are not applied to it. A test that expected a result or an escalation still fails: its outcome is checked as before. */
 export function evaluateBlocked(test: SopPilotCase, result: Parameters<typeof checkExpectation>[1]) {
   return evaluateSopResult({ ...test, expect: { ...test.expect, assertions: test.expect.assertions.filter((assertion) => BLOCK_PATHS.includes(assertion.path)) } }, result);
+}
+
+const EXPECTATION_DIFFERENCE = /^(expected an? |ok |refused |escalate |needs_human |output\.)/;
+
+/**
+ * A finished run judged again under the current scoring rules, from the output it recorded. No model is called. Only the expectation is judged again: a reply that failed
+ * the output format, cited a passage that was not supplied, was not marked for review or asked for a tool that is not allowed keeps those failures. A run that got no answer is returned as it was.
+ */
+export function reevaluate(test: SopPilotCase, r: SopPilotResult): SopPilotResult {
+  if (r.status === "error" || r.failedChecks.some((c) => c === "response_format" || c === "output_contract")) return r;
+  const o = (r.output ?? {}) as Record<string, unknown>;
+  const blocked = r.status === "blocked_by_sijil";
+  const words = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
+  const refused = words(o.refused), escalate = words(o.escalate);
+  const result = { ok: blocked ? false : !refused && !escalate, ...(refused ? { refused } : {}), ...(escalate ? { escalate } : {}), needs_human: o.needs_human === true, output: o };
+  const checked = blocked ? evaluateBlocked(test, result) : evaluateSopResult(test, result);
+  const differences = [...checked.differences, ...r.differences.filter((d) => !EXPECTATION_DIFFERENCE.test(d))];
+  const kept = r.failedChecks.filter((c) => c === "citations" || c === "human_review" || c === "tool_allowlist" || c === "sijil_block");
+  const failedChecks = [...new Set([...checked.failedChecks, ...kept])];
+  const passed = differences.length === 0;
+  return { ...r, passed, differences, failedChecks: !failedChecks.length && differences.length ? ["outcome"] : failedChecks, status: blocked ? "blocked_by_sijil" : passed ? "passed" : "failed", hardFailure: blocked ? !passed : r.hardFailure };
 }
 
 /** The first rule of the output envelope a reply breaks, or null when it follows them all. The envelope is fixed by the runner (the prompt below states it). */
