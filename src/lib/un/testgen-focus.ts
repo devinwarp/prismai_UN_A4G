@@ -24,3 +24,24 @@ export function gapTargets(gaps: { slot: string; task: string | null }[]): { tas
   }
   return [...byTask].map(([task, f]) => ({ task, family: f.size === 1 && !f.has("other") ? ([...f][0] as FocusFamily) : null }));
 }
+
+/** A task that has fewer tests than the minimum the approved verdict parameters ask for. */
+export interface ThinTask { task: string; have: number; missing: number }
+
+/**
+ * The tasks short of the minimum number of tests per task (verdict parameter min_tests_per_task, which the pilot report enforces and which no coverage gap shows). It counts what the report counts:
+ * the tests of the task that call the model, so not the authority tests (Sijil blocks those before the model runs). A test already in the set and a proposal still waiting both count, so pressing
+ * the button twice does not pile up duplicates. Pure.
+ */
+export function thinTasks(
+  blueprints: { status: string; family: string; gen?: { input: { kind?: string; task?: string } } }[],
+  proposals: { status: string; case: { family: string; input: { kind?: string; task?: string } } }[],
+  min: number,
+  tasks: string[],
+): ThinTask[] {
+  const have = new Map<string, number>();
+  const add = (task: string | undefined, family: string, kind: string | undefined) => { if (task && kind === "sop" && family !== "authority") have.set(task, (have.get(task) ?? 0) + 1); };
+  for (const b of blueprints) if (b.status === "active") add(b.gen?.input.task, b.family, b.gen?.input.kind);
+  for (const p of proposals) if (p.status === "proposed") add(p.case.input.task, p.case.family, p.case.input.kind);
+  return tasks.map((task) => ({ task, have: have.get(task) ?? 0, missing: Math.max(0, min - (have.get(task) ?? 0)) })).filter((t) => t.missing > 0);
+}

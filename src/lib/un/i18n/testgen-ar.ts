@@ -1,6 +1,10 @@
 // Arabic strings for the generated-test-cases panel on the tests screen. DRAFT translations for review by a native
 // speaker, like the rest of dict.ts. Spread into AR there.
 export const TESTGEN_AR: Record<string, string> = {
+  "tg.thin.none": "لا توجد مهمة ينقصها اختبارات",
+  "tg.thin.go": "ولّد الاختبارات الناقصة",
+  "tg.thin.note": "تطلب معايير الحكم ما لا يقل عن",
+  "tg.thin.note2": "اختبارات لكل مهمة تستدعي النموذج. لا تُحسب اختبارات الصلاحية: يحجبها سجل قبل تشغيل النموذج. يطلب الزر العدد الناقص بالضبط لكل مهمة، مختلفًا عن الاختبارات الموجودة أو المنتظرة.",
   "tg.failed": "فشل الطلب.",
   "tg.s.accepted": "ضمن مجموعة الاختبارات",
   "tg.s.rejected": "مرفوضة",

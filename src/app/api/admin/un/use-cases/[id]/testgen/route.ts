@@ -86,7 +86,14 @@ export async function POST(request: Request, { params }: Ctx) {
     const existing = new Set(gstate.proposals.map((p) => p.case.id));
     // `family` asks for ONE required kind of test (the gap a person is looking at) instead of the whole batch; only for an SOP profile
     const family = (FOCUS_FAMILIES as readonly string[]).includes(String(b.family)) ? (b.family as FocusFamily) : undefined;
-    const built = need.sop ? buildSopScenario(need.sopId, need.sop, task, existing, family) : buildScenario(need.sopId, profile, task, existing);
+    // `more`: this many more tests of the task (it is short of the minimum per task), each unlike the tests it already has or has waiting
+    const moreCount = Number.isInteger(b.more) && (b.more as number) >= 1 && (b.more as number) <= 8 ? (b.more as number) : 0;
+    const tag = (title: string) => title.replace(/^\s*\[[^\]]*\]\s*/, "").trim();
+    const avoid = moreCount && need.sop ? [...new Set([
+      ...tstate.blueprints.filter((x) => x.status === "active" && x.gen?.input.kind === "sop" && x.gen.input.task === task).map((x) => tag(x.title)),
+      ...gstate.proposals.filter((p) => p.status === "proposed" && p.case.input.task === task).map((p) => p.case.title),
+    ])].slice(0, 40) : [];
+    const built = need.sop ? buildSopScenario(need.sopId, need.sop, task, existing, family, moreCount ? { count: moreCount, avoid } : undefined) : buildScenario(need.sopId, profile, task, existing);
     if (!built.ok) return NextResponse.json({ error: built.error }, { status: built.status });
     // generation is a slow, paid call: one at a time per profile, and not again straight after a logged run
     const key = `${id}:${profile}`;

@@ -21,7 +21,7 @@ import { TestgenPanel } from "./TestgenPanel";
 import { LibraryPanel } from "../../../_components/LibraryPanel";
 import { ParamsPanel, TestSetEditor } from "./TestSetEditor";
 import { replayGen, testgenModel, verifyGen } from "@/lib/un/testgen";
-import { gapTargets } from "@/lib/un/testgen-focus";
+import { gapTargets, thinTasks } from "@/lib/un/testgen-focus";
 import { loadGenLog } from "@/lib/un/testgen-store";
 
 export const metadata: Metadata = { title: "Pilot tests and parameters", robots: { index: false, follow: false } };
@@ -57,6 +57,10 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
       let genError: string | null = null;
       try { glog = await loadGenLog(profile.org_id, id, current.name); } catch (e) { genError = e instanceof Error ? e.message : "The proposal log could not be read"; }
       const approvers = withGovernance(await approversForUseCase(profile.org_id, id)).map((a) => ({ title: a.title, source: a.source }));
+      // the minimum number of tests per task the verdict parameters ask for (the approved ones, else the proposal, else the default), and the tasks that fall short of it
+      const minTests = (pstate.approved ?? pstate.pending)?.params.min_tests_per_task ?? DEFAULT_PARAMS.min_tests_per_task;
+      const gen = replayGen(glog, state.blueprints);
+      const thin = thinTasks(state.blueprints, gen.proposals, minTests, current.tasks.map((t) => t.id));
       body = (
         <>
           {need.sop && <p className="mt-4 max-w-[74ch] text-sm text-ink-soft">Create the test set, then use Testgen for each task below. Accept a normal-output case and an authority case for each task, then approve the set and the verdict parameters before running Pilot.</p>}
@@ -79,7 +83,9 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
             gapTargets={gapTargets(review(state, need.required).gaps)}
             useCaseId={id}
             profile={current.name}
-            state={replayGen(glog, state.blueprints)}
+            state={gen}
+            thin={thin}
+            minTests={minTests}
             chain={verifyGen(glog)}
             tasks={current.tasks.map((t) => ({ id: t.id, title: t.title }))}
             model={testgenModel()}
