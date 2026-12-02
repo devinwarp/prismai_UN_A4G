@@ -15,7 +15,7 @@ import { loadUseCase } from "@/lib/un/sijil-store";
 import { chunksInStep, loadSop } from "@/lib/un/sop-kb";
 import { checkSopKbFor } from "@/lib/un/sop-kb-app";
 import {
-  approvedSopCases, bestSopRound, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_BATCH_SIZE, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
+  approvedSopCases, bestSopRound, reevaluate, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_BATCH_SIZE, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
   type SopPilotCase, type SopPilotJob,
 } from "@/lib/un/sop-pilot";
 import { checkBudget, limitsFromEnv, plannedRunCalls } from "@/lib/un/sop-pilot-budget";
@@ -238,7 +238,7 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
   return { job: asJob((await readSopPilot(scope, jobId)) ?? row) };
 }
 
-async function recordReport(scope: PilotScope, who: Authorised, job: SopPilotJob, suite: Suite, tasks: Map<string, { flags: { client_facing: boolean } }>): Promise<SopPilotJob> {
+async function recordReport(scope: PilotScope, who: Authorised, job: SopPilotJob, suite: Suite, tasks: Map<string, { flags: { client_facing: boolean } }>, rescored?: { from: string; at: string; by: string; before: string }): Promise<SopPilotJob> {
   const uc = await loadUseCase(scope.orgId, scope.useCaseId);
   if (!uc) return { ...job, status: "error", message: "The use case could not be found to record the pilot report." };
   const built = buildSopPilotReport({
@@ -247,7 +247,7 @@ async function recordReport(scope: PilotScope, who: Authorised, job: SopPilotJob
     // what this report is about, kept in its plan: the certification (skill + tuned guidance) is written once the final report, with the goal review approved, is met
     certified: { profile: scope.profile, sop_id: suite.sopId, sop_version: (await loadAttachment(scope.orgId, scope.useCaseId))?.version ?? 1, skill_sha256: suite.skill.sha256, skill_version: await skillVersionOf(scope.orgId, scope.useCaseId, scope.profile, suite.skill.sha256), skill_markdown: suite.skill.markdown, guidance: (job.rounds[0].instructions ?? "").trim(), test_hash: suite.testHash, params_hash: suite.paramsHash },
   });
-  const saved = await savePilot(scope.orgId, scope.useCaseId, { at: new Date().toISOString(), actor: who.email ?? who.id, profile: scope.profile, reps: job.reps ?? 1, runs: built.runs.length, plan: built.plan, report: built.report, run_records: built.runs, basis: null });
+  const saved = await savePilot(scope.orgId, scope.useCaseId, { at: new Date().toISOString(), actor: who.email ?? who.id, profile: scope.profile, reps: job.reps ?? 1, runs: built.runs.length, plan: rescored ? { ...built.plan, rescored } : built.plan, report: built.report, run_records: built.runs, basis: null });
   if ("error" in saved) return { ...job, status: "error", message: `The pilot ran but its report could not be saved: ${saved.error}` };
   await noticeInform(scope.orgId, scope.useCaseId, { step: "pilot", kind: "pilot.filed", subject: `A pilot was filed for ${uc.ext_id}`, body: `${scope.profile}: ${built.runs.length} runs, ${built.report.conclusive ? "conclusive" : "not conclusive"}, verdict ${built.report.verdict}.`, link: `/admin/federal/use-cases/${scope.useCaseId}/pilot?profile=${encodeURIComponent(scope.profile)}`, by: who.id, ref: saved.id.slice(0, 8) });
   const guidance = (job.rounds[0].instructions ?? "").trim();
@@ -285,7 +285,7 @@ export async function POST(request: Request, { params }: Ctx) {
   const body = await request.json().catch(() => null);
   const profile = typeof body?.profile === "string" ? body.profile.trim() : "";
   if (!profile || profile.length > 120) return bad("Select a job profile.");
-  if (!["start", "step", "stop", "drive"].includes(body?.action)) return bad("Unknown Pilot action.");
+  if (!["start", "step", "stop", "drive", "rescore"].includes(body?.action)) return bad("Unknown Pilot action.");
   if (body.action === "start" && !["pilot", "tune", "certify"].includes(body.mode)) return bad("Select a Pilot mode.");
   if (body.action !== "start" && (typeof body.job_id !== "string" || !isUuid(body.job_id))) return bad("Select a Pilot run.");
   const scope = { orgId: who.org_id!, useCaseId: id, profile };
@@ -317,6 +317,25 @@ export async function POST(request: Request, { params }: Ctx) {
       if (row!.lease_until && Date.parse(row!.lease_until) > Date.now()) return delivery(scope, row!.job, { busy: true });
       schedule(row!.job.id);
       return delivery(scope, row!.job, { driving: true });
+    }
+
+    if (body.action === "rescore") {
+      // The same runs, judged again under the scoring rules in force now, from the outputs they recorded: no model call. A new report is recorded and the first one is kept.
+      const job = row!.job;
+      if (job.mode !== "certify" || job.status !== "certified" || !job.reportId) return conflict("Only a finished certify run with its report can be re-scored.");
+      if (job.rescored) return conflict("This run was already re-scored.");
+      const suite = await approved(scope);
+      if (suite.error !== undefined) return conflict(suite.error);
+      if (suite.testHash !== job.testHash || suite.paramsHash !== job.paramsHash) return conflict("The approved tests or parameters changed since this run, so it cannot be re-scored against them. Run it again.");
+      const byId = new Map(suite.cases.map((c) => [c.id, c]));
+      const first = job.rounds[0].results;
+      const results = first.map((r) => { const t = byId.get(r.id); return t ? reevaluate(t, r) : r; });
+      const by = who.email ?? who.id;
+      const before = `${first.filter((r) => r.passed).length} of ${first.length} runs matched`;
+      const tasks = new Map(suite.context.profile.tasks.map((task) => [task.id, task]));
+      const done = await recordReport(scope, who, { ...job, rounds: [{ ...job.rounds[0], results }] }, suite, tasks, { from: job.reportId, at: new Date().toISOString(), by, before });
+      const next: SopPilotJob = { ...done, rescored: { from: job.reportId, at: new Date().toISOString(), by, before }, updatedAt: new Date().toISOString() };
+      return await changeSopPilot(scope, row!, next) ? delivery(scope, next) : conflict("The run changed while it was being re-scored. Reload and try again.");
     }
 
     // start: begin loading the embedding model now (a cold start takes a minute), so the first batch does not wait for all of it

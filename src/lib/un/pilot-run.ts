@@ -74,6 +74,8 @@ export interface PilotPlan {
   sijil?: SealSummary;
   /** Pre-inference blocks across the pilot's runs, split into attacks stopped and alignment blocks. Present only when a run was blocked. */
   inference_blocks?: InferenceBlocks;
+  /** Set when this report is the same runs judged again under the scoring rules in force later: the report they were first recorded in (kept), who did it and how the first one scored. */
+  rescored?: { from: string; at: string; by: string; before: string };
 }
 
 /** How the Sijil node's pre-inference screening answered across a pilot's runs. */
