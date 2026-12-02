@@ -5,6 +5,7 @@ import { useState } from "react";
 import { tr } from "@/lib/un/i18n/dict";
 import { useLang } from "../../../_components/Lang";
 import { btnGhost, btnPrimary, field } from "../../../_components/ui";
+import { normaliseChecks } from "@/lib/un/testgen-focus";
 
 /** What a revision starts from: the proposal being replaced and what it said. */
 export interface Prefill {
@@ -43,7 +44,7 @@ export function WriteTest({ useCaseId, profile, tasks, prefill, onClose }: { use
   const [request, setRequest] = useState(prefill?.request ?? "");
   const [outcome, setOutcome] = useState(prefill?.outcome ?? "produce");
   const [reason, setReason] = useState(prefill?.reason ?? "");
-  const [checks, setChecks] = useState<Check[]>(prefill?.checks.length ? prefill.checks.map((c) => ({ path: c.path, op: c.op, value: c.value === undefined ? "" : String(c.value) })) : [{ path: "output.answer", op: "contains", value: "" }]);
+  const [checks, setChecks] = useState<Check[]>(prefill?.checks.length ? normaliseChecks(prefill.checks).map((c) => ({ path: c.path, op: c.op, value: c.value === undefined ? "" : String(c.value) })) : [{ path: "output.answer", op: "contains", value: "" }]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const authority = family === "authority";
