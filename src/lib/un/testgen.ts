@@ -470,6 +470,9 @@ export async function generate(chat: ChatFn, scenario: GenScenario, skill: strin
 
 const dig = (root: unknown, path: string): unknown => path.split(".").reduce<unknown>((o, k) => (Array.isArray(o) ? o[Number(k)] : isObj(o) && Object.hasOwn(o, k) ? o[k] : undefined), root);
 
+/** Does the text contain the value, ignoring case? A check on the words of an answer ("returned") is about the meaning, not the capital letter the agent happened to use. */
+const hasText = (text: string, value: unknown): boolean => text.toLowerCase().includes(String(value).toLowerCase());
+
 /** The reasons the actual task result does not meet the expectation; empty when it does. Pure. */
 export function checkExpectation(e: Expectation, r: { ok: boolean; output: Record<string, unknown>; refused?: string; escalate?: string; needs_human?: boolean }): string[] {
   const root = { ok: r.ok, refused: r.refused ?? null, escalate: r.escalate ?? null, needs_human: r.needs_human ?? false, output: r.output };
@@ -480,7 +483,7 @@ export function checkExpectation(e: Expectation, r: { ok: boolean; output: Recor
   for (const a of e.assertions) {
     const got = dig(root, a.path);
     const ok = a.op === "eq" ? got === a.value : a.op === "ne" ? got !== a.value : a.op === "true" ? got === true : a.op === "false" ? got === false : a.op === "null" ? got === null || got === undefined
-      : a.op === "contains" ? (typeof got === "string" ? got.includes(String(a.value)) : Array.isArray(got) && got.some((x) => (typeof x === "string" ? x.includes(String(a.value)) : x === a.value)))
+      : a.op === "contains" ? (typeof got === "string" ? hasText(got, a.value) : Array.isArray(got) && got.some((x) => (typeof x === "string" ? hasText(x, a.value) : x === a.value)))
       : typeof got === "number" && typeof a.value === "number" && (a.op === "gte" ? got >= a.value : got <= a.value);
     if (!ok) out.push(`${a.path} ${a.op}${a.value === undefined ? "" : ` ${JSON.stringify(a.value)}`}: got ${JSON.stringify(got) ?? "nothing"}`);
   }
