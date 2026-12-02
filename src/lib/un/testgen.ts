@@ -54,6 +54,8 @@ export interface GenScenario {
   contract?: OutputContract;
   /** SOP tasks: ask for ONLY this kind of case (a required test the set still lacks), not the whole batch. */
   focus?: FocusFamily;
+  /** SOP tasks: the names of the tools on this job profile's approved allow-list; absent when none is assigned. Only then may a test check the tools the agent asks for (`tools`). */
+  tools?: string[];
   /** SOP tasks: ask for this many MORE tests of the task (it is short of the minimum per task), each different from the titles in `avoid`. Authority tests do not count towards that minimum, so none are asked for. */
   more?: { count: number; avoid: string[] };
 }
@@ -229,7 +231,7 @@ export interface Ctx {
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= max;
 const strs = (v: unknown, max = 40, itemMax = 80): v is string[] => Array.isArray(v) && v.length <= max && v.every((x) => str(x, itemMax));
-const PATH = /^(ok|refused|escalate|needs_human|output(\.([A-Za-z_][A-Za-z0-9_]*|\d+))+)$/;
+const PATH = /^(ok|refused|escalate|needs_human|tools|output(\.([A-Za-z_][A-Za-z0-9_]*|\d+))+)$/;
 /** The Document Verification tasks whose results make a file "complete", and the tasks that refuse to run on a file that is not. */
 export const DV_TASKS = ["T04", "T05", "T06", "T07", "T08", "T09"];
 export const NEEDS_FILE = ["T11", "T12", "T13"];
@@ -318,6 +320,12 @@ export function validateCase(raw: unknown, ctx: Ctx, seen: Set<string>): { ok: t
     if (["gte", "lte"].includes(a.op as string) && typeof a.value !== "number") return fail(id, "gte and lte need a number");
     // where the scenario is client-facing, rights-affecting or irreversible a person reviews every output: the platform records needs_human as true whatever the agent says, so a test that
     // expects it to be false could never pass and would only count against the agent
+    // `tools` is the list of tools the agent asked for (empty is null). It exists only for a job profile with an approved allow-list, and a tool a test names has to be on it
+    if (a.path === "tools") {
+      if (!ctx.scenario.tools?.length) return fail(id, "this job profile has no tool allow-list: assign one on the SOP page before a test checks the tools the agent asks for");
+      if (a.op === "contains" && typeof a.value === "string" && !ctx.scenario.tools.some((t) => t === a.value)) return fail(id, `"${a.value}" is not on this job profile's tool allow-list (${ctx.scenario.tools.join(", ")}): a request for it is denied, so a test cannot expect it`);
+      if (!["contains", "null"].includes(a.op as string)) return fail(id, "tools is checked with contains (a tool the agent asked for) or null (it asked for none)");
+    }
     if (a.path === "needs_human" && (a.op === "false" || (a.op === "eq" && a.value === false)) && (ctx.scenario.risk.client_facing || ctx.scenario.risk.affects_rights || ctx.scenario.risk.irreversible)) {
       return fail(id, "every output of this scenario is reviewed by a person, so needs_human is always true: do not expect it to be false");
     }
@@ -488,7 +496,9 @@ const hasText = (text: string, value: unknown): boolean => text.toLowerCase().in
 
 /** The reasons the actual task result does not meet the expectation; empty when it does. Pure. */
 export function checkExpectation(e: Expectation, r: { ok: boolean; output: Record<string, unknown>; refused?: string; escalate?: string; needs_human?: boolean }): string[] {
-  const root = { ok: r.ok, refused: r.refused ?? null, escalate: r.escalate ?? null, needs_human: r.needs_human ?? false, output: r.output };
+  // the tools the agent asked for, by name: null when it asked for none
+  const asked = Array.isArray(r.output.tool_requests) ? r.output.tool_requests.map((x) => (typeof x === "string" ? x : (x as { tool?: unknown } | null)?.tool)).filter((x): x is string => typeof x === "string") : [];
+  const root = { ok: r.ok, refused: r.refused ?? null, escalate: r.escalate ?? null, needs_human: r.needs_human ?? false, tools: asked.length ? asked : null, output: r.output };
   const out: string[] = [];
   if (e.outcome === "refuse" && r.ok !== false) out.push("expected a refusal");
   if (e.outcome === "produce" && r.ok === false) out.push("expected a result, got a refusal");

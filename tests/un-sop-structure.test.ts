@@ -70,7 +70,7 @@ test("the approved structure becomes ordinary Prism Markdown: profiles are deriv
     const skill = skillFromChunks("custom-uc-hiring", p.name, chunks);
     assert.match(skill.markdown, /compiled: true/);
     for (const part of ["## Who you are", "## What you may do", "## What you may not do", "## Output contract", "## Tools you may use (allow-list)", "## Controls that apply", "## Escalation"]) assert.ok(skill.markdown.includes(part), part);
-    assert.deepEqual(manifestOfSkill(skill.markdown)?.tools.map((t) => t.name), ["search_sop", "request_outside_information", "finish"]);
+    assert.deepEqual(manifestOfSkill(skill.markdown)?.tools.map((t) => t.name), ["search_sop", "request_outside_information"]);
   }
   const screener = skillFromChunks("custom-uc-hiring", "Screener", chunks).markdown;
   assert.match(screener, /reject an application/);

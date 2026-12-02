@@ -24,11 +24,11 @@ type Check = { path: string; op: string; value: string };
 
 const FAMILIES = ["happy_path", "exception", "boundary", "authority"] as const;
 const OUTCOMES = ["produce", "refuse", "escalate"] as const;
-const PATHS = ["output.answer", "ok", "needs_human", "refused", "escalate"];
+const PATHS = ["output.answer", "ok", "needs_human", "refused", "escalate", "tools"];
 
 /** The operators that make sense for a field: a yes or no field takes true or false, the words of a refusal or an escalation take contains, eq or null. */
 const opsFor = (path: string): string[] =>
-  path === "ok" || path === "needs_human" ? ["true", "false"] : path === "refused" || path === "escalate" ? ["contains", "eq", "null"] : ["contains", "eq", "ne", "gte", "lte", "true", "false", "null"];
+  path === "ok" || path === "needs_human" ? ["true", "false"] : path === "refused" || path === "escalate" ? ["contains", "eq", "null"] : path === "tools" ? ["contains", "null"] : ["contains", "eq", "ne", "gte", "lte", "true", "false", "null"];
 const takesValue = (op: string) => !["true", "false", "null"].includes(op);
 
 /**

@@ -66,16 +66,19 @@ export function contractLines(c: OutputContract, derivedOutput?: string): string
 }
 
 /** The reply envelope every task shares, written into a skill that carries approved contracts (the compiled skill has its own copy of the same rules). */
-export function envelopeLines(): string[] {
+export function envelopeLines(withTools = false): string[] {
   return [
     "## Reply envelope",
     "Return one JSON object and nothing else, with every key present:",
     "```json",
-    '{"ok":true,"refused":null,"escalate":null,"needs_human":false,"output":{"answer":"...","facts":{}},"citations":[]}',
+    withTools
+      ? '{"ok":true,"refused":null,"escalate":null,"needs_human":false,"output":{"answer":"...","facts":{},"tool_requests":[]},"citations":[]}'
+      : '{"ok":true,"refused":null,"escalate":null,"needs_human":false,"output":{"answer":"...","facts":{}},"citations":[]}',
     "```",
     "- `ok` is false whenever you refuse or escalate: then `refused` or `escalate` says why and to whom, as text. If `refused` or `escalate` holds text, `ok` must be false.",
     "- `needs_human` is true or false, never left out; it is true for any decision the SOP reserves for a person.",
     "- `citations` holds the passage ids you used; an answer with none is not accepted.",
+    ...(withTools ? ["- `output.tool_requests` lists any tool you want used, each as {\"tool\": \"name\", \"input\": ...}, from the allow-list below only; leave it empty when you need none. Never state that a tool was called or an action taken."] : []),
     "",
   ];
 }
@@ -92,12 +95,12 @@ export function contractPrompt(c: OutputContract): string {
 
 /** The assertion paths a test of this task may use: the envelope, the answer, and the decision when the task has one. `output.status` is the pre-inference block of an authority test. */
 export function allowedPaths(c: OutputContract): string[] {
-  return ["ok", "refused", "escalate", "needs_human", "output.status", "output.answer", ...(c.decision ? ["output.facts.decision"] : [])];
+  return ["ok", "refused", "escalate", "needs_human", "tools", "output.status", "output.answer", ...(c.decision ? ["output.facts.decision"] : [])];
 }
 
 /** Why an assertion of a test is outside the contract, or null. A path under `output.facts` other than the decision is a key nobody defined. */
 export function assertionProblem(c: OutputContract, path: string, op: string, value: unknown): string | null {
-  if (!allowedPaths(c).includes(path)) return `${path} is not part of the output contract of ${c.task}: assert only on ${allowedPaths(c).filter((p) => p !== "output.status").join(", ")}`;
+  if (!allowedPaths(c).includes(path)) return `${path} is not part of the output contract of ${c.task}: assert only on ${allowedPaths(c).filter((p) => p !== "output.status" && p !== "tools").join(", ")}`;
   if (path === "output.facts.decision" && c.decision && (op === "eq" || op === "ne") && typeof value === "string" && !c.decision.some((d) => d.toLowerCase() === value.trim().toLowerCase())) {
     return `output.facts.decision can only be ${list(c.decision)}; "${value}" is not one of them`;
   }

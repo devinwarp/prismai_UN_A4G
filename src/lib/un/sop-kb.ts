@@ -1,4 +1,5 @@
-import { compileSkill, routingLines, isStructuredSop } from "./skill-compile.ts";
+import { compileSkill, routingLines, isStructuredSop, toolSectionLines } from "./skill-compile.ts";
+import { manifestWith, notYetAvailable, type ToolSpec } from "./tool-list.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -278,12 +279,12 @@ export function extractSkill(sopId: string, profile: string, contracts?: Contrac
 
 /** Render the same skill from an explicitly selected SOP version. */
 /** The output contract a person approved for each task of a job profile (output-contract-log.ts). Without it the skill carries the contract read off the SOP's text. */
-export type ContractMap = ReadonlyMap<string, OutputContract>;
+export type ContractMap = ReadonlyMap<string, OutputContract> & { /** The tools a person added to the two base tools: present when an allow-list was assigned to this job profile. */ tools?: ToolSpec[] };
 
 export function skillFromChunks(sopId: string, profile: string, chunks: SopChunk[], contracts?: ContractMap): SkillFile {
   // an SOP that went through the structuring step is read as data and its skill is compiled (skill-compile.ts); every other SOP keeps the skill below unchanged
   if (isStructuredSop(chunks)) {
-    const compiled = compileSkill(sopId, profile, chunks, [], contracts);
+    const compiled = compileSkill(sopId, profile, chunks, contracts?.tools ?? [], contracts);
     if (!compiled.report.ok) throw new Error(`The skill for "${profile}" cannot be compiled: ${compiled.report.errors.join(" ")}`);
     return compiled;
   }
@@ -326,7 +327,9 @@ export function skillFromChunks(sopId: string, profile: string, chunks: SopChunk
     "## Your tasks",
     // when a person has approved the output contract of this profile, each task carries it (output-contract-log.ts); the SOP itself is not changed, and a skill with no approved contract is exactly what it was
     ...tasks.flatMap((t) => { const id = t.chunk_id.split("#")[1]; const text = body(t).replace(/^- \*\*Job profile:\*\*[^\n]*\n?/, ""); return [`### ${id}`, text, ...(contracts ? contractLines(contracts.get(id) ?? contractOf(id, text), contractOf(id, text).output) : []), ""]; }),
-    ...(contracts ? envelopeLines() : []),
+    ...(contracts ? envelopeLines(contracts.tools !== undefined) : []),
+    // the allow-list a person approved for this job profile, with the manifest block the pilot reads; a profile with none assigned has a skill exactly as it was
+    ...(contracts?.tools !== undefined ? toolSectionLines(manifestWith(contracts.tools), notYetAvailable(manifestWith(contracts.tools)).length > 0) : []),
     "## Controls that apply to every action",
     ...pick("controls").map(body),
     "",

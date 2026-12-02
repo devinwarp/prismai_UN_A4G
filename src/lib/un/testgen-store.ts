@@ -4,6 +4,7 @@ import { DOCS, RECORDS, TODAY } from "./fixtures-uc02";
 import { GATES, applicableGates } from "./policy";
 import { searchChunks } from "./kb";
 import { extractSkill, loadSop } from "./sop-kb";
+import { manifestOfSkill } from "./skill-compile";
 import { profilesOf } from "./sop/data";
 import { fieldsOf, relatedChunks } from "./test-derive";
 import { appendGenLogTo, loadGenLogFrom, testgenModel, type ChatFn, type Ctx, type FocusFamily, type GateInfo, type GenEntry, type GenScenario, type SopLine } from "./testgen";
@@ -32,11 +33,13 @@ export function buildSopScenario(sopId: string, sop: SopTestContext, task: strin
     irreversible: sop.risk.irreversible || t.flags.irreversible,
   };
   const gates = applicableGates(risk.client_facing).map((id) => ({ id, label: GATES[id].label, testable: GATES[id].evidence === "eval" }));
+  const toolNames = manifestOfSkill(sop.skill.markdown)?.tools.map((x) => x.name);
   const scenario: GenScenario = {
     context_hash: sop.hash, id: `${sopId}/${job.name}/${task}`, title: t.title, sop_id: sopId,
     profile: job.name, task, skill_id: `${sop.skill.name}@${sop.skill.sha256.slice(0, 12)}`, risk, gates,
     // what the task's result looks like, read from the SOP's own text for the task: tests assert only on it
     contract: sop.contractFor(task),
+    ...(toolNames ? { tools: toolNames } : {}),
     ...(more ? { more } : focus ? { focus } : {}),
   };
   return { ok: true, scenario, skill: sop.skill.markdown,

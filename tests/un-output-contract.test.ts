@@ -62,7 +62,7 @@ test("the skill's result format and the prompt name the same fields, and say no 
 
 test("an assertion on a key nobody defined is outside the contract; the decision may only be one of the outcomes", () => {
   const c = contractOf("T04", T04);
-  assert.deepEqual(allowedPaths(c), ["ok", "refused", "escalate", "needs_human", "output.status", "output.answer", "output.facts.decision"]);
+  assert.deepEqual(allowedPaths(c), ["ok", "refused", "escalate", "needs_human", "tools", "output.status", "output.answer", "output.facts.decision"]);
   assert.equal(assertionProblem(c, "output.answer", "contains", "Bachelor"), null);
   assert.equal(assertionProblem(c, "output.facts.decision", "eq", "meets"), null);
   assert.match(assertionProblem(c, "output.facts.status", "eq", "meets") ?? "", /not part of the output contract of T04/);
@@ -308,7 +308,8 @@ test("the route sets the approver from who signs and never from the request; any
   assert.match(route, /isProcessOwner: who\.decide\("tuning\.approve"\)\.ok/);
   assert.match(route, /requirePermission\("view", \{ useCaseId: id \}\)/, "GET judges the caller where the use case is, as POST does");
   const panel = read("src/app/admin/federal/use-cases/[id]/sop/ContractPanel.tsx");
-  assert.doesNotMatch(panel, /<select/, "no approver picker");
+  assert.doesNotMatch(panel, /<select[^>]*approver|approver[^<]{0,80}<select/i, "no approver picker");
+  assert.equal((panel.match(/<select/g) ?? []).length, 1, "the only select is the permission of a tool a person adds");
   assert.match(panel, /You approve as /);
   assert.match(panel, /const mayAct = s\.you\.ok/);
 });
@@ -458,10 +459,10 @@ test("one engine builds and stores every skill: ticking, rebuilding the knowledg
 test("the job holder reviews, edits and approves in one step: the edits go into the skill with the approval, as a new version, with no second approval", () => {
   const route = read("src/app/api/admin/un/use-cases/[id]/contract/route.ts");
   assert.match(route, /act === "approve" && b\.tasks !== undefined/, "approve takes the holder's edits");
-  assert.match(route, /planContracts\(state, \{ type: "propose", tasks: v\.tasks, source: "person"/, "they are recorded as the person's proposal, in the same request");
+  assert.match(route, /planContracts\(state, \{ type: "propose", tasks: v\.tasks, .*source: "person"/, "they are recorded as the person's proposal, in the same request");
   assert.match(route, /await rebuild\(next, plan\.kind === "approved" \? "contract_approved" : "contract_withdrawn"\)/, "and the skill is built from them at once");
   const panel = read("src/app/admin/federal/use-cases/[id]/sop/ContractPanel.tsx");
-  assert.match(panel, /dirty \? \{ action: "approve", tasks: draft\.map\(fromDraft\) \} : \{ action: "approve" \}/);
+  assert.match(panel, /dirty \? \{ action: "approve", tasks: draft\.map\(fromDraft\), tools: toolsOut\(\) \} : \{ action: "approve" \}/);
   assert.match(panel, /Save and approve/);
   assert.doesNotMatch(panel, /self_approval_reason|only if you wrote this proposal/, "no reason to give");
   const sql = read("supabase/un-output-contract.sql");
