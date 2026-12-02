@@ -12,8 +12,12 @@ type Approver = { title: string; source: string };
 type Choice = "keep" | "met" | "notmet";
 
 /** Goal alignment: the model's judgment per test, and a person's approval with overrides. Nothing counts until approved. */
-export function GoalReview({ useCaseId, profile, pilotId, review, approvers, mayRun, mayApprove, modelConfigured }: {
+export function GoalReview({ useCaseId, profile, pilotId, review, approvers, mayRun, mayApprove, modelConfigured, checksHash, history = [] }: {
   useCaseId: string; profile: string; pilotId: string; review: Review | null; approvers: Approver[]; mayRun: boolean; mayApprove: boolean; modelConfigured: boolean;
+  /** Hash of the approved process checks in force now; a review judged against other checks is out of date. */
+  checksHash?: string | null;
+  /** Every time the model judged this report, oldest first. The latest is the review on screen. */
+  history?: { at: string; by: string; model: string; judged: number; notMet: number }[];
 }) {
   const lang = useLang();
   const router = useRouter();
@@ -59,6 +63,26 @@ export function GoalReview({ useCaseId, profile, pilotId, review, approvers, may
             {review.approved ? `${tr(lang, "gr.approved", "Approved")} · ${review.approved.approver} · ${review.approved.hash.slice(0, 12)}` : tr(lang, "gr.pending", "Judged by the model, waiting for a person to approve")}
             <span className="ms-2 font-mono text-xs text-ink-soft">{review.model}</span>
           </p>
+          {checksHash && review.goal_set && review.goal_set.hash !== checksHash && (
+            <p className="mt-2 text-sm font-medium" role="status" data-testid="goals-stale">{tr(lang, "gr.stale", "! These judgments used process checks that have since changed (the approved process targets). They do not reflect the current checks.")}{!review.approved && mayRun ? ` ${tr(lang, "gr.stale.fix", "Judge again to use the current ones.")}` : review.approved ? ` ${tr(lang, "gr.stale.withdraw", "Withdraw the approval below, then judge again.")}` : ""}</p>
+          )}
+          {history.length > 1 && (
+            <details className="mt-2 text-sm text-ink-soft" data-testid="judgment-versions">
+              <summary className="cursor-pointer underline">{tr(lang, "gr.versions", "Judgment versions ({n}): showing the latest").replace("{n}", String(history.length))}</summary>
+              <ul className="mt-1 list-disc ps-5">
+                {history.map((h, i) => <li key={h.at + i}>{tr(lang, "gr.version", "Version {v}: judged by {m} on {d}, requested by {by}: {k} of {n} not met.").replace("{v}", String(i + 1)).replace("{m}", h.model).replace("{d}", new Date(h.at).toLocaleString("en-GB", { timeZone: "Asia/Dubai" })).replace("{by}", h.by).replace("{k}", String(h.notMet)).replace("{n}", String(h.judged))}{i === history.length - 1 ? ` ${tr(lang, "gr.latest", "(latest)")}` : ""}</li>)}
+              </ul>
+            </details>
+          )}
+          {!review.approved && mayRun && (
+            <p className="mt-2">
+              <button type="button" className={btnGhost} disabled={busy || !modelConfigured} data-testid="judge-again"
+                onClick={() => { if (window.confirm(tr(lang, "gr.again.confirm", "Have the model judge every test again with the current process checks? The judgments waiting for approval are replaced. Both are kept in the log."))) void send({ action: "judge" }); }}>
+                {busy ? tr(lang, "gr.judging", "The model is judging…") : tr(lang, "gr.again", "Judge again with the current checks")}
+              </button>
+              <span className="ms-2 text-xs text-ink-soft">{tr(lang, "gr.again.note", "Use it after the process checks were reworded and approved. Nothing is approved by this.")}</span>
+            </p>
+          )}
           <details className="mt-3" open={!review.approved}>
           <summary className="cursor-pointer text-sm underline underline-offset-4">{tr(lang, "gr.show", "Show the {n} judgments").replace("{n}", String(review.judgments.length))}</summary>
           <div className="mt-3 overflow-x-auto" role="region" {...scrollFocus} aria-label={tr(lang, "gr.h", "Goal alignment")}>

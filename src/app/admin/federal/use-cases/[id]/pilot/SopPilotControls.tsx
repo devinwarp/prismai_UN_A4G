@@ -241,7 +241,7 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
   }
   async function rescore() {
     if (!certJob) return;
-    if (!window.confirm("Judge this run again under the scoring rules in force now, from the answers it recorded? No model is called. A new report is recorded and the first one is kept.")) return;
+    if (!window.confirm("Judge this run again under the scoring rules in force now, from the answers it recorded? No model is called. A new report is recorded as the latest version and the earlier ones are kept. Goal judgments made on the previous report are not carried over: judge again after.")) return;
     setBusy(true); setError("");
     try { setData(await call({ action: "rescore", job_id: certJob.id })); router.refresh(); } catch (err) { setError(err instanceof Error ? err.message : "The run could not be re-scored."); }
     finally { setBusy(false); }
@@ -256,6 +256,10 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
   const jobs = data.jobs ?? (job ? [job] : []);
   const loopJob = running && job && job.mode !== "certify" ? job : jobs.find((j) => j.mode !== "certify") ?? null;
   const certJob = jobs.find((j) => j.mode === "certify") ?? null;
+  // every re-score of the certify run, oldest first (a run re-scored before versions were counted has one); the report on screen is the latest
+  const versions = certJob?.rescores ?? (certJob?.rescored ? [{ ...certJob.rescored, version: 2 }] : []);
+  const latestNote = versions[versions.length - 1];
+  const when = (at: string) => new Date(at).toLocaleString("en-GB", { timeZone: "Asia/Dubai" });
   const limits = data.limits ?? job?.limits ?? { run: 200, day: 600 };
   const round = job?.rounds.at(-1);
   const stale = !!job && running && clock !== null && clock - Date.parse(job.updatedAt ?? job.startedAt) > STALE_MS;
@@ -363,10 +367,20 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
               <p className="mt-1"><a className="underline" href="#pi-last">Open the report and the goal review</a></p>
             </div>
           )}
-          {certJob.rescored && <p className="mt-2 text-sm text-ink-soft" data-testid="rescored-note">Re-scored by {certJob.rescored.by} on {new Date(certJob.rescored.at).toLocaleString("en-GB", { timeZone: "Asia/Dubai" })} under the scoring rules in force then. First recorded as: {certJob.rescored.before}. The first report is kept.</p>}
-          {mayRun && certJob.status === "certified" && !certJob.rescored && certJob.reportId && (
+          {versions.length > 0 && (
+            <div className="mt-2 text-sm text-ink-soft" data-testid="rescored-note">
+              <p>Showing version {versions.length + 1}, the latest. Re-scored by {latestNote!.by} on {when(latestNote!.at)} under the scoring rules in force then. Earlier versions are kept.</p>
+              <details className="mt-1"><summary className="cursor-pointer underline">All versions ({versions.length + 1})</summary>
+                <ul className="mt-1 list-disc ps-5" data-testid="rescore-versions">
+                  <li>Version 1: the report recorded when the run finished.</li>
+                  {versions.map((v, i) => <li key={v.at + i}>Version {v.version ?? i + 2}: re-scored by {v.by} on {when(v.at)}. The version before it read: {v.before}.</li>)}
+                </ul>
+              </details>
+            </div>
+          )}
+          {mayRun && certJob.status === "certified" && certJob.reportId && (
             <p className="mt-2"><button type="button" className={btnGhost} disabled={busy} onClick={() => void rescore()} data-testid="rescore">Re-score this run under the current rules</button>
-              <span className="ms-2 text-xs text-ink-soft">No model is called. Use it when the scoring rules were corrected after the run.</span></p>
+              <span className="ms-2 text-xs text-ink-soft">No model is called. Each re-score is recorded as a new version and the earlier ones are kept. Use it when the scoring rules were corrected after the run.</span></p>
           )}
           {certJob.rounds[0] && certJob.rounds[0].results.length > 0 && (
             <details className="mt-2"><summary className="cursor-pointer text-sm underline">Every test run ({certJob.rounds[0].results.length})</summary><Results round={certJob.rounds[0]} job={certJob} label="Certify results" /></details>

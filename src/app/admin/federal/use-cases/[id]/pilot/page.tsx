@@ -9,6 +9,9 @@ import { approversForUseCase } from "@/lib/un/approvers-store";
 import { replayReviews } from "@/lib/un/goal-judge";
 import { loadPilots, loadReviewLog } from "@/lib/un/pilot-store";
 import { replayGen } from "@/lib/un/testgen";
+import { goalSetHash } from "@/lib/un/goal-judge";
+import { loadTargetLog } from "@/lib/un/target-store";
+import { checksOf, replayTargets } from "@/lib/un/targets";
 import { loadGenLog } from "@/lib/un/testgen-store";
 import { loadAttachedSop, loadProfileRows } from "@/lib/un/profiles-store";
 import { loadUseCase } from "@/lib/un/sijil-store";
@@ -53,9 +56,18 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
   const pilots = current ? await loadPilots(profile.org_id, id, current.name) : [];
   const last = pilots[0] ?? null;
   const original = pilots.find((p) => !p.basis) ?? null;
-  const review = original && current ? (replayReviews(await loadReviewLog(profile.org_id, id, current.name)).reviews[original.id] ?? null) : null;
+  const reviewLog = original && current ? await loadReviewLog(profile.org_id, id, current.name) : [];
+  const review = original ? (replayReviews(reviewLog).reviews[original.id] ?? null) : null;
+  // every time the model judged this report, oldest first: judging again keeps the judgments before it
+  const judgedBefore = original ? reviewLog.filter((e) => e.kind === "judged" && (e.payload as { pilot_id?: string }).pilot_id === original.id).map((e) => {
+    const p = e.payload as { model?: string; judgments?: { met: boolean | null }[] };
+    const j = p.judgments ?? [];
+    return { at: e.at, by: e.actor, model: String(p.model ?? ""), judged: j.length, notMet: j.filter((x) => x.met === false).length };
+  }) : [];
   // the skill of this job profile, to say whether it carries a tool allow-list (a plain read; nothing is built or written)
   const need = current && !reference ? await requiredFor(profile.org_id, id, current.name).catch(() => null) : null;
+  // the hash of the approved process checks in force now, to tell a review judged against older ones
+  const checksHash = await loadTargetLog(profile.org_id, id).then((l) => { const c = checksOf(replayTargets(l).approved?.targets ?? []); return c.length ? goalSetHash(c) : null; }).catch(() => null);
   const approvers = (await approversForUseCase(profile.org_id, id)).map((a) => ({ title: a.title, source: a.source }));
   // rulings on disputed generated cases (the proposal log); the page still shows the pilot when that log cannot be read
   const rulings = current && original?.report.generated ? await loadGenLog(profile.org_id, id, current.name).then((l) => replayGen(l, []).rulings).catch(() => []) : [];
@@ -161,7 +173,7 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
               </section>
             )}
             {original?.report.generated && current && <GeneratedCases useCaseId={id} profile={current.name} pilotId={original.id} block={original.report.generated} rulings={rulings} mayRule={mayApproveGoals} />}
-            {original && <GoalReview useCaseId={id} profile={current.name} pilotId={original.id} review={review} approvers={approvers} mayRun={mayRun} mayApprove={mayApproveGoals} modelConfigured={!!(process.env.LLM_API_KEY ?? process.env.OPENROUTER_API_KEY)} />}
+            {original && <GoalReview useCaseId={id} profile={current.name} pilotId={original.id} review={review} approvers={approvers} mayRun={mayRun} mayApprove={mayApproveGoals} checksHash={checksHash} history={judgedBefore} modelConfigured={!!(process.env.LLM_API_KEY ?? process.env.OPENROUTER_API_KEY)} />}
             <CostSection orgId={profile.org_id} useCaseId={id} profiles={profiles.map((p) => p.name)} />
           </>
         )}

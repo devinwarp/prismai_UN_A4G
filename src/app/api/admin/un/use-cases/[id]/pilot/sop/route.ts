@@ -16,7 +16,7 @@ import { chunksInStep, loadSop } from "@/lib/un/sop-kb";
 import { checkSopKbFor } from "@/lib/un/sop-kb-app";
 import {
   approvedSopCases, bestSopRound, reevaluate, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_BATCH_SIZE, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
-  type SopPilotCase, type SopPilotJob,
+  type RescoreNote, type SopPilotCase, type SopPilotJob,
 } from "@/lib/un/sop-pilot";
 import { checkBudget, limitsFromEnv, plannedRunCalls } from "@/lib/un/sop-pilot-budget";
 import { pilotOrder } from "@/lib/un/sop-pilot-order";
@@ -238,7 +238,7 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
   return { job: asJob((await readSopPilot(scope, jobId)) ?? row) };
 }
 
-async function recordReport(scope: PilotScope, who: Authorised, job: SopPilotJob, suite: Suite, tasks: Map<string, { flags: { client_facing: boolean } }>, rescored?: { from: string; at: string; by: string; before: string }): Promise<SopPilotJob> {
+async function recordReport(scope: PilotScope, who: Authorised, job: SopPilotJob, suite: Suite, tasks: Map<string, { flags: { client_facing: boolean } }>, rescored?: RescoreNote): Promise<SopPilotJob> {
   const uc = await loadUseCase(scope.orgId, scope.useCaseId);
   if (!uc) return { ...job, status: "error", message: "The use case could not be found to record the pilot report." };
   const built = buildSopPilotReport({
@@ -323,7 +323,6 @@ export async function POST(request: Request, { params }: Ctx) {
       // The same runs, judged again under the scoring rules in force now, from the outputs they recorded: no model call. A new report is recorded and the first one is kept.
       const job = row!.job;
       if (job.mode !== "certify" || job.status !== "certified" || !job.reportId) return conflict("Only a finished certify run with its report can be re-scored.");
-      if (job.rescored) return conflict("This run was already re-scored.");
       const suite = await approved(scope);
       if (suite.error !== undefined) return conflict(suite.error);
       if (suite.testHash !== job.testHash || suite.paramsHash !== job.paramsHash) return conflict("The approved tests or parameters changed since this run, so it cannot be re-scored against them. Run it again.");
@@ -331,10 +330,13 @@ export async function POST(request: Request, { params }: Ctx) {
       const first = job.rounds[0].results;
       const results = first.map((r) => { const t = byId.get(r.id); return t ? reevaluate(t, r) : r; });
       const by = who.email ?? who.id;
+      // every re-score is a new report and a new version; the ones before it are kept. The first report is version 1. A run re-scored before versions were counted has one re-score behind it.
+      const prior: RescoreNote[] = job.rescores ?? (job.rescored ? [{ ...job.rescored, version: 2 }] : []);
       const before = `${first.filter((r) => r.passed).length} of ${first.length} runs matched`;
       const tasks = new Map(suite.context.profile.tasks.map((task) => [task.id, task]));
-      const done = await recordReport(scope, who, { ...job, rounds: [{ ...job.rounds[0], results }] }, suite, tasks, { from: job.reportId, at: new Date().toISOString(), by, before });
-      const next: SopPilotJob = { ...done, rescored: { from: job.reportId, at: new Date().toISOString(), by, before }, updatedAt: new Date().toISOString() };
+      const note: RescoreNote = { from: job.reportId, at: new Date().toISOString(), by, before, version: prior.length + 2 };
+      const done = await recordReport(scope, who, { ...job, rounds: [{ ...job.rounds[0], results }] }, suite, tasks, note);
+      const next: SopPilotJob = { ...done, rescored: note, rescores: [...prior, note], updatedAt: new Date().toISOString() };
       return await changeSopPilot(scope, row!, next) ? delivery(scope, next) : conflict("The run changed while it was being re-scored. Reload and try again.");
     }
 
