@@ -64,12 +64,12 @@ test("the allow-list is part of what is approved, without disturbing any approva
 });
 
 test("a job profile with an approved list has the allow-list in its skill and the agent is told to ask only for those tools; one without has the skill it always had", () => {
-  const text = readFileSync("data/sop/uc09-recruitment-onboarding-sop.md", "utf8");
+  const text = readFileSync("tests/fixtures/sop/screening-minimal.md", "utf8");
   const r = customSopFromText({ title: "Probe", text, entity: "Sahel Federal Workforce Agency", baseline: loadBaseline(), takenIds: [], idBase: "uc" });
   assert.ok(r.ok);
   if (!r.ok) return;
   const chunks = liveChunks({ sopId: r.sop_id, title: "Probe", version: 1, body: r.body, useCaseExt: "UC09", entity: "Sahel Federal Workforce Agency" });
-  const contracts = new Map([["T04", { task: "T04", output: "a status and reason", decision: ["meets", "does not meet", "query"] }], ["T05", { task: "T05", output: "documents accepted, or what is missing", decision: null }], ["T06", { task: "T06", output: "a ranked proposal", decision: null }]]);
+  const contracts = new Map([["T04", { task: "T04", output: "a status and reason", decision: ["meets", "does not meet", "query"] }], ["T06", { task: "T06", output: "a ranked proposal", decision: null }]]);
   const without = skillFromChunks(r.sop_id, "Screening Analyst", chunks, contracts);
   assert.equal(manifestOfSkill(without.markdown), null);
   assert.doesNotMatch(without.markdown, /tool_requests/);
