@@ -20,6 +20,7 @@ import {
 } from "@/lib/un/sop-pilot";
 import { checkBudget, limitsFromEnv, plannedRunCalls } from "@/lib/un/sop-pilot-budget";
 import { pilotOrder } from "@/lib/un/sop-pilot-order";
+import { shortList, shortTasks } from "@/lib/un/sop-pilot-short";
 import { buildSopPilotReport } from "@/lib/un/sop-pilot-report";
 import { changeSopPilot, daySpentCalls, listSopPilots, readSopPilot, startSopPilot, type PilotScope } from "@/lib/un/sop-pilot-store";
 import { taskPassagesRequired } from "@/lib/un/sop-test-context";
@@ -358,6 +359,12 @@ export async function POST(request: Request, { params }: Ctx) {
     const tunerModel = tuneModel();
     const limit = mode === "tune" ? (body.rounds ?? 5) : 1;
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SOP_ROUNDS) return bad(`Use one to ${MAX_SOP_ROUNDS} rounds.`);
+    // Certify records the report. With a task short of tests the report can only say "inconclusive: the sample is too small", so it is not started: add the tests and approve the set first.
+    // The baseline and tuning run regardless, since they are how the agent is improved while the set grows.
+    if (mode === "certify") {
+      const short = shortTasks(suite.cases, suite.params.min_tests_per_task, suite.context.profile.tasks.map((t) => t.id));
+      if (short.length) return conflict(`Certify records the report, and these tasks are short of tests, so it could only come back inconclusive (${shortList(short)}). Add the missing tests on the Tests page and approve the set first.`);
+    }
     const reps = mode === "certify" ? Math.min(MAX_CERTIFY_REPS, Math.max(1, suite.params.min_runs_per_test)) : undefined;
     const limits = limitsFromEnv();
     const need = plannedRunCalls(mode, suite.cases.length, limit, reps);

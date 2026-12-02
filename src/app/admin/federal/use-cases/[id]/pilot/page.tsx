@@ -24,7 +24,12 @@ import { GoalReview } from "./GoalReview";
 import { RunPilot } from "./PilotControls";
 import { CostSection } from "../CostSection";
 import { ToolListNotice } from "../ToolListNotice";
-import { requiredFor } from "@/lib/un/test-set-store";
+import { loadTestLog, requiredFor } from "@/lib/un/test-set-store";
+import { replayTestSet } from "@/lib/un/test-sets";
+import { loadParamLog } from "@/lib/un/verdict-param-store";
+import { replayParams } from "@/lib/un/verdict-params";
+import { approvedSopCases } from "@/lib/un/sop-pilot";
+import { shortTasks } from "@/lib/un/sop-pilot-short";
 import { SopPilotControls } from "./SopPilotControls";
 import { usesLicensingReference } from "@/lib/un/sop-test-context";
 import { SealLine } from "../../../_components/SealLine";
@@ -66,6 +71,15 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
   }) : [];
   // the skill of this job profile, to say whether it carries a tool allow-list (a plain read; nothing is built or written)
   const need = current && !reference ? await requiredFor(profile.org_id, id, current.name).catch(() => null) : null;
+  // the tasks short of the minimum number of tests the approved verdict parameters ask for: a certify run would only come back inconclusive
+  let short: { task: string; have: number; needed: number }[] = [];
+  if (need?.ok && need.sop && current) {
+    try {
+      const set = replayTestSet(await loadTestLog(profile.org_id, id, current.name));
+      const params = replayParams(await loadParamLog(profile.org_id, id, current.name)).approved;
+      if (set.approved && params) short = shortTasks(approvedSopCases(set.blueprints, need.sop.hash), params.params.min_tests_per_task, current.tasks.map((t) => t.id));
+    } catch { /* the page shows the pilot without the warning when the logs cannot be read */ }
+  }
   // the hash of the approved process checks in force now, to tell a review judged against older ones
   const checksHash = await loadTargetLog(profile.org_id, id).then((l) => { const c = checksOf(replayTargets(l).approved?.targets ?? []); return c.length ? goalSetHash(c) : null; }).catch(() => null);
   const approvers = (await approversForUseCase(profile.org_id, id)).map((a) => ({ title: a.title, source: a.source }));
@@ -92,7 +106,7 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
 
             {need?.ok && need.sop && <ToolListNotice useCaseId={id} profile={current.name} markdown={need.sop.skill?.markdown} />}
 
-            {!reference ? <SopPilotControls key={current.name} useCaseId={id} profile={current.name} mayRun={mayRun} mayTune={mayTune} /> : (
+            {!reference ? <SopPilotControls key={current.name} useCaseId={id} profile={current.name} mayRun={mayRun} mayTune={mayTune} short={short} /> : (
             <section className={`${card} mt-6`} aria-labelledby="pi-run">
               <h2 id="pi-run" className="font-display text-xl font-medium">{current.name}</h2>
               {mayRun ? <div className="mt-3"><RunPilot useCaseId={id} profile={current.name} /></div> : <p className="mt-3 text-sm font-medium"><T k="pi.readonly" en="Read only. Running the pilot needs the pilot run permission." /></p>}
