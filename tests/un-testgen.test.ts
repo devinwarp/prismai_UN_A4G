@@ -245,7 +245,7 @@ test("the route checks permission before reading any state, and never weakens it
   const post = src.slice(src.indexOf("export async function POST"));
   assert.match(post, /requirePermission\(\["scenario\.propose", "scenario\.edit", "goals\.approve"\]/);
   assert.ok(post.indexOf("who.decide(") < post.indexOf("loadUseCase"), "permission before state");
-  assert.match(post, /act === "generate" \? "scenario\.propose" : act === "rule" \? "goals\.approve" : "scenario\.edit"/);
+  assert.match(post, /act === "generate" \|\| act === "write" \? "scenario\.propose" : act === "rule" \? "goals\.approve" : "scenario\.edit"/, "writing a test needs the same permission as generating one; nothing else got weaker");
   assert.match(src, /requirePermission\("view",\s*\{ useCaseId: id \}\)/);
 });
 

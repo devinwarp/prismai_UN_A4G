@@ -6,7 +6,7 @@ import { appendTestLog, loadTestLog, requiredFor } from "@/lib/un/test-set-store
 import { appendTest, plan, replayTestSet, verifyTest } from "@/lib/un/test-sets";
 import { metered } from "@/lib/un/cost";
 import { loadPilots } from "@/lib/un/pilot-store";
-import { acceptedBlueprint, appendGen, blueprintOf, cooldownLeft, describeStoreError, FOCUS_FAMILIES, generate, type FocusFamily, planRuling, replayGen, verifyGen } from "@/lib/un/testgen";
+import { acceptedBlueprint, appendGen, blueprintOf, cooldownLeft, describeStoreError, FOCUS_FAMILIES, generate, type FocusFamily, planRuling, replayGen, verifyGen, writtenCase } from "@/lib/un/testgen";
 import { appendGenLog, buildScenario, buildSopScenario, defaultChat, loadGenLog } from "@/lib/un/testgen-store";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -50,10 +50,10 @@ export async function POST(request: Request, { params }: Ctx) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const act = b.action;
   const profile = text(b.profile, 120);
-  const may = who.decide(act === "generate" ? "scenario.propose" : act === "rule" ? "goals.approve" : "scenario.edit");
+  const may = who.decide(act === "generate" || act === "write" ? "scenario.propose" : act === "rule" ? "goals.approve" : "scenario.edit");
   if (!may.ok) return forbidden(may.reason);
   if (!profile) return bad("profile is required");
-  if (!["generate", "accept", "reject", "rule"].includes(String(act))) return bad("Unknown action");
+  if (!["generate", "write", "accept", "reject", "rule"].includes(String(act))) return bad("Unknown action");
   if (!(await loadUseCase(who.org_id!, id))) return notFound();
   const need = await requiredFor(who.org_id!, id, profile);
   if (!need.ok) return NextResponse.json({ error: need.error }, { status: need.status });
@@ -118,6 +118,19 @@ export async function POST(request: Request, { params }: Ctx) {
       return NextResponse.json({ error: message, model: built.ctx.model, rejected: g.rejected, gaps: g.gaps }, { status: call ? 502 : 422 });
     }
     return NextResponse.json({ ok: true, model: built.ctx.model, cases: g.cases.length, calls: g.calls, repair: g.repair, rejected: g.rejected, gaps: g.gaps });
+  }
+
+  if (act === "write") {
+    // A test a person writes: the same shape and the same validation as a generated one, entered as a proposal that is then approved into the test set like any other. A revision of a proposal is this plus rejecting the old one.
+    if (!need.sop) return NextResponse.json({ error: "Writing a test is for a job profile of an uploaded SOP." }, { status: 409 });
+    const built = buildSopScenario(need.sopId, need.sop, text(b.task, 32), new Set(gstate.proposals.map((p) => p.case.id)));
+    if (!built.ok) return NextResponse.json({ error: built.error }, { status: built.status });
+    const checks = (Array.isArray(b.checks) ? b.checks : []).slice(0, 12).flatMap((c) => (c && typeof c === "object" ? [{ path: text((c as Record<string, unknown>).path, 80), op: text((c as Record<string, unknown>).op, 12), ...((c as Record<string, unknown>).value !== undefined && (c as Record<string, unknown>).value !== null ? { value: (c as Record<string, unknown>).value } : {}) }] : []));
+    const w = writtenCase({ task: text(b.task, 32), family: text(b.family, 20), title: text(b.title, 200), request: text(b.request, 4000), outcome: text(b.outcome, 20), checks, reason: text(b.reason, 1200), by: actor }, built.ctx);
+    if (!w.ok) return NextResponse.json({ error: w.reason }, { status: 422 });
+    const fail = await writeGen("generated", { scenario_id: built.scenario.id, model: w.case.model, prompt_hash: "", calls: 0, repair: null, cases: [w.case], rejected: [], gaps: [], refused: null });
+    if (fail) return fail;
+    return NextResponse.json({ ok: true, case_id: w.case.id });
   }
 
   if (act === "rule") {
