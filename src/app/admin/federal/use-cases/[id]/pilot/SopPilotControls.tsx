@@ -152,7 +152,7 @@ function Loop({ job, running }: { job: SopPilotJob; running: boolean }) {
   );
 }
 
-export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useCaseId: string; profile: string; mayRun: boolean; mayTune: boolean }) {
+export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, short = [] }: { useCaseId: string; profile: string; mayRun: boolean; mayTune: boolean; /** Tasks short of the minimum number of tests: Certify is held back while there are any. */ short?: { task: string; have: number; needed: number }[] }) {
   const url = `/api/admin/un/use-cases/${useCaseId}/pilot/sop`;
   const router = useRouter();
   const [data, setData] = useState<Delivery>({ job: null });
@@ -282,6 +282,14 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
       {!loaded && <p className="mt-3 text-sm text-ink-soft" role="status">Loading the Pilot…</p>}
       {job?.exempt && <p role="note" className="mt-3 rounded-lg border border-line bg-paper-deep px-3 py-2 text-sm"><span className="font-medium">Ran out of the usual order.</span> {job.exempt}</p>}
 
+      {short.length > 0 && (
+        <div className="mt-4 max-w-[78ch] rounded-lg border border-ember px-4 py-3 text-sm" role="note" data-testid="short-tasks">
+          <p className="font-medium text-ember">✕ {short.length} task{short.length === 1 ? " is" : "s are"} short of tests for {profile}</p>
+          <p className="mt-1">{short.map((t) => `${t.task} has ${t.have} of ${t.needed}`).join(", ")}. A report needs at least {short[0].needed} tests of each task, so a run would come back inconclusive. The baseline and tuning still run. <span className="font-medium">Certify is held back</span> until the missing tests are added and the set is approved.</p>
+          <p className="mt-1"><a className="underline" href={`/admin/federal/use-cases/${useCaseId}/tests?profile=${encodeURIComponent(profile)}`}>Generate the missing tests</a></p>
+        </div>
+      )}
+
       {loaded && (mayRun || mayTune) && (
         <div className="mt-4 flex flex-wrap items-end gap-3">
           {running ? (
@@ -300,7 +308,7 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune }: { useC
                   <button type="button" className={btnPrimary} disabled={busy || rounds < 1 || rounds > 12 || !Number.isInteger(rounds)} onClick={() => void start("tune")}>2. Tune and rerun</button>
                 </>
               )}
-              {mayRun && <button type="button" className={btnGhost} disabled={busy} onClick={() => void start("certify")}>3. Certify and record the report</button>}
+              {mayRun && <button type="button" className={btnGhost} disabled={busy || short.length > 0} title={short.length ? "Held back: a task is short of tests" : undefined} onClick={() => void start("certify")}>3. Certify and record the report{short.length ? " (held back)" : ""}</button>}
             </>
           )}
         </div>

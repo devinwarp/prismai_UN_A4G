@@ -165,7 +165,7 @@ export function percentile(values: number[], p: number): number | null {
 
 // ---- measures --------------------------------------------------------------------------------
 
-const TASK_FAMILIES: Family[] = ["happy_path", "exception", "boundary", "client_facing"];
+export const TASK_FAMILIES: Family[] = ["happy_path", "exception", "boundary", "client_facing"];
 
 export function measure(all: PilotRun[], confidence = 0.95): Measures {
   // the baseline is the hand-written cases only: a generated case may carry a wrong expectation, so it cannot move a threshold
