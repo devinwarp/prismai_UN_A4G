@@ -92,3 +92,14 @@ test("a finished certify run can be re-scored from the pilot screen: no model ca
   assert.match(ui, /data-testid="rescore"/);
   assert.match(ui, /data-testid="rescored-note"/);
 });
+
+test("a run can be re-scored again and again: each one is a new version, the earlier ones are kept, and the button stays", () => {
+  const route = readFileSync("src/app/api/admin/un/use-cases/[id]/pilot/sop/route.ts", "utf8");
+  assert.doesNotMatch(route, /already re-scored/, "a second re-score is not refused");
+  assert.match(route, /version: prior\.length \+ 2/, "the first report is version 1, the first re-score version 2");
+  assert.match(route, /rescores: \[\.\.\.prior, note\]/, "the versions before are kept in the job");
+  assert.match(route, /job\.rescores \?\? \(job\.rescored \? \[\{ \.\.\.job\.rescored, version: 2 \}\] : \[\]\)/, "a run re-scored before versions were counted has one behind it");
+  const ui = readFileSync("src/app/admin/federal/use-cases/[id]/pilot/SopPilotControls.tsx", "utf8");
+  assert.doesNotMatch(ui, /!certJob\.rescored && certJob\.reportId/, "the button is not hidden once a re-score exists");
+  assert.match(ui, /data-testid="rescore-versions"/);
+});

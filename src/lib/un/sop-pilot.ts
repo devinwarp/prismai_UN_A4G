@@ -63,6 +63,9 @@ export interface SopPilotRound {
   tuning?: TuningNote;
 }
 
+/** One re-score: the report it was re-scored from, when and by whom, and how the run scored before it. */
+export interface RescoreNote { from: string; at: string; by: string; before: string; version?: number }
+
 export interface SopPilotJob {
   id: string;
   status: "running" | "stopped" | "target_reached" | "round_limit" | "budget" | "certified" | "error";
@@ -99,7 +102,9 @@ export interface SopPilotJob {
   /** Certify: the pilot report recorded for the journey, the release gate and the goal judge. */
   reportId?: string;
   /** Set when this run was judged again under the scoring rules in force later: the report it was first recorded in (kept) and how it first scored. `reportId` is then the new report. */
-  rescored?: { from: string; at: string; by: string; before: string };
+  rescored?: RescoreNote;
+  /** Every re-score of this run, oldest first: each recorded a new report and kept the one before it. The first report is version 1, so the first re-score is version 2. */
+  rescores?: RescoreNote[];
   /** Certify: the tuned guidance this report was certified with (its hash and size; the text is in the certification entry of the tuning log). */
   guidance?: { sha256: string; chars: number };
   report?: { conclusive: boolean; failed: string[]; insufficient: string[]; verdict: string };
