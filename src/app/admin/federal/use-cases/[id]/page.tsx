@@ -12,6 +12,11 @@ import { attest, TARGET_RUNS, DEFAULT_THRESHOLDS } from "@/lib/un/sijil";
 import { loadReports, loadRuns, loadUseCase } from "@/lib/un/sijil-store";
 import { liveConfigFromEnv, liveNode } from "@/lib/un/sijil-live";
 import SijilPanel from "./SijilPanel";
+import { RealPilotSummary } from "./RealPilotSummary";
+import { loadAttachedSop, loadProfileRows } from "@/lib/un/profiles-store";
+import { profilesForUseCase } from "@/lib/un/sop-version-store";
+import { loadPilots } from "@/lib/un/pilot-store";
+import { usesLicensingReference } from "@/lib/un/sop-test-context";
 import UseCaseGates from "./UseCaseGates";
 import LangShell, { T, TV } from "../../_components/Lang";
 import { effectiveGates } from "@/lib/un/gates";
@@ -94,6 +99,18 @@ export default async function UseCasePage({ params }: { params: Promise<{ id: st
   const evidenceRun = await latestEvidenceRun(profile.org_id, uc.ext_id);
   const evidenceSignature = evidenceRun ? signatureOf(evidenceRun.state) : null;
   const release = await loadReleaseCached(profile.org_id, id);
+  // A use case on an uploaded SOP is measured by the SOP pilot, not by the Sijil attestation (whose accuracy, hallucination and goal alignment are simulated): its overview shows the real reports.
+  const sopId = await loadAttachedSop(profile.org_id, id);
+  const realPilot = sopId && !usesLicensingReference(uc.ext_id, sopId);
+  let pilotItems: { profile: string; last: Awaited<ReturnType<typeof loadPilots>>[number] | null }[] = [];
+  const orgId = profile.org_id;
+  if (sopId && realPilot) {
+    try {
+      const automated = new Set((await loadProfileRows(profile.org_id, id, sopId)).filter((r) => r.automate).map((r) => r.profile));
+      const profiles = ((await profilesForUseCase(profile.org_id, id, sopId)) ?? []).filter((p) => automated.has(p.name));
+      pilotItems = await Promise.all(profiles.map(async (p) => ({ profile: p.name, last: (await loadPilots(orgId, id, p.name))[0] ?? null })));
+    } catch { /* the overview still shows the rest when the pilot reports cannot be read */ }
+  }
   let liveMode = false;
   try { liveMode = liveConfigFromEnv() !== null; } catch { liveMode = true; /* misconfigured: the pull reports the error */ }
   return (
@@ -105,6 +122,13 @@ export default async function UseCasePage({ params }: { params: Promise<{ id: st
           {" · "}
           <Link href={`/admin/federal/use-cases/${id}/pilot`} className="underline underline-offset-4"><T k="ucsum.pilot.link" en="Open the pilot" /></Link>
         </p>
+        {realPilot ? (
+          <>
+            {uc.hitl_rule && <p className="mb-4 max-w-[68ch] text-sm text-ink-soft"><T k="uc.sj.hitl" en="Human-in-the-loop rule:" /> {uc.hitl_rule}</p>}
+            <RealPilotSummary useCaseId={id} items={pilotItems} />
+          </>
+        ) : (
+          <>
         <p className="mb-4 text-sm text-ink-soft">
           <strong><T k="ucsum.sim.att" en="Alignment:" /></strong>{" "}
           {withAlignment(uc).compliant ? <T k="uc.sj.compliant" en="✓ aligned" /> : <T k="uc.sj.notcompliant" en="not yet aligned" />}{!sijilIntegrated() && <> <T k="uc.sj.assumed" en="(assumed: the Sijil attestation is not yet integrated)" /></>}
@@ -121,6 +145,8 @@ export default async function UseCasePage({ params }: { params: Promise<{ id: st
           reports={reports}
           canEdit={isOrgAdmin(profile.role)}
         />
+          </>
+        )}
       </main>
       <div>
         <div className="mx-auto max-w-6xl px-4 pb-4 sm:px-6">
