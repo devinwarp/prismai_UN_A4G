@@ -17,6 +17,7 @@ import { DEFAULT_PARAMS, FLOORS, replayParams, verifyParams } from "@/lib/un/ver
 import LangShell, { T, TV } from "../../../_components/Lang";
 import { card } from "../../../_components/ui";
 import { CostSection } from "../CostSection";
+import { ToolListNotice } from "../ToolListNotice";
 import { TestgenPanel } from "./TestgenPanel";
 import { LibraryPanel } from "../../../_components/LibraryPanel";
 import { ParamsPanel, TestSetEditor } from "./TestSetEditor";
@@ -63,6 +64,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
       const thin = thinTasks(state.blueprints, gen.proposals, minTests, current.tasks.map((t) => t.id));
       body = (
         <>
+          {need.sop && <ToolListNotice useCaseId={id} profile={current.name} markdown={need.sop.skill?.markdown} />}
           {need.sop && <p className="mt-4 max-w-[74ch] text-sm text-ink-soft">Create the test set, then use Testgen for each task below. Accept a normal-output case and an authority case for each task, then approve the set and the verdict parameters before running Pilot.</p>}
           <TestSetEditor
             key={`set-${current.name}`}

@@ -96,9 +96,10 @@ export default function SopStructure({ ucId, canEdit, frozen, attached }: { ucId
           <p className="font-medium">{ready.structured ? "This SOP was structured and approved: its skills are compiled." : "Can each job profile of the attached SOP become a skill?"}</p>
           <ul className="mt-1 space-y-0.5">
             {ready.profiles.map((p) => (
-              <li key={p.profile}><span className="font-medium">{p.ok ? "✓ Ready" : "✕ No skill"}</span> · {p.profile}{p.ok && p.compiled ? " · compiled with a tool allow-list" : ""}{!p.ok && p.reason ? <span className="text-ember"> · {p.reason}</span> : null}</li>
+              <li key={p.profile}><span className="font-medium">{p.ok ? "✓ Ready" : "✕ No skill"}</span> · {p.profile}{p.ok && p.compiled ? " · compiled with a tool allow-list" : ""}{p.ok && !p.compiled ? <span className="text-ember"> · ✕ no tool allow-list assigned (the skill is copied from the SOP text; only the default list is checked)</span> : null}{!p.ok && p.reason ? <span className="text-ember"> · {p.reason}</span> : null}</li>
             ))}
           </ul>
+          {!ready.structured && ready.profiles.some((p) => p.ok) && <p className="mt-2 font-medium">No job profile of this SOP has a tool allow-list yet. Structuring it below assigns one to each. Do it before tests are written and approved: it changes the skills, so tests approved against the current skills have to be approved again.</p>}
           {!ready.structured && ready.profiles.some((p) => !p.ok) && <p className="mt-2 font-medium">Some job profiles cannot become a skill from this text. Structuring it below fixes that.</p>}
         </div>
       )}

@@ -20,6 +20,8 @@ import { GeneratedCases } from "./GeneratedCases";
 import { GoalReview } from "./GoalReview";
 import { RunPilot } from "./PilotControls";
 import { CostSection } from "../CostSection";
+import { ToolListNotice } from "../ToolListNotice";
+import { requiredFor } from "@/lib/un/test-set-store";
 import { SopPilotControls } from "./SopPilotControls";
 import { usesLicensingReference } from "@/lib/un/sop-test-context";
 import { SealLine } from "../../../_components/SealLine";
@@ -52,6 +54,8 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
   const last = pilots[0] ?? null;
   const original = pilots.find((p) => !p.basis) ?? null;
   const review = original && current ? (replayReviews(await loadReviewLog(profile.org_id, id, current.name)).reviews[original.id] ?? null) : null;
+  // the skill of this job profile, to say whether it carries a tool allow-list (a plain read; nothing is built or written)
+  const need = current && !reference ? await requiredFor(profile.org_id, id, current.name).catch(() => null) : null;
   const approvers = (await approversForUseCase(profile.org_id, id)).map((a) => ({ title: a.title, source: a.source }));
   // rulings on disputed generated cases (the proposal log); the page still shows the pilot when that log cannot be read
   const rulings = current && original?.report.generated ? await loadGenLog(profile.org_id, id, current.name).then((l) => replayGen(l, []).rulings).catch(() => []) : [];
@@ -73,6 +77,8 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
                 <Link key={p.name} href={`/admin/federal/use-cases/${id}/pilot?profile=${encodeURIComponent(p.name)}`} aria-current={p.name === current.name ? "page" : undefined} className={`rounded-full border px-3 py-1 text-sm ${p.name === current.name ? "border-ink font-medium" : "border-line"}`}>{p.name}</Link>
               ))}
             </nav>
+
+            {need?.ok && need.sop && <ToolListNotice useCaseId={id} profile={current.name} markdown={need.sop.skill?.markdown} />}
 
             {!reference ? <SopPilotControls key={current.name} useCaseId={id} profile={current.name} mayRun={mayRun} mayTune={mayTune} /> : (
             <section className={`${card} mt-6`} aria-labelledby="pi-run">
