@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { tr } from "@/lib/un/i18n/dict";
 import type { GenState } from "@/lib/un/testgen";
-import type { FocusFamily } from "@/lib/un/testgen-focus";
+import type { FocusFamily, ThinTask } from "@/lib/un/testgen-focus";
 import { useLang } from "../../../_components/Lang";
 import { btnGhost, btnPrimary, card, field } from "../../../_components/ui";
 import { WriteTest, type Prefill } from "./WriteTest";
@@ -13,10 +13,13 @@ type Chain = { ok: boolean };
 
 /** AI-generated test cases for one job profile: generate for a task, then approve or reject each proposal. A proposal
  * is not part of the test set until a person approves it; the set is then approved and locked as before. */
-export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, mayPropose, mayEdit, storeError, gapTargets = [] }: {
+export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, mayPropose, mayEdit, storeError, gapTargets = [], thin = [], minTests = 0 }: {
   useCaseId: string; profile: string; state: GenState; chain: Chain; tasks: { id: string; title: string }[]; model: string; mayPropose: boolean; mayEdit: boolean;
   /** What the test set still lacks: a task, and the one required kind of test it is missing (null: the ordinary batch). */
   gapTargets?: { task: string; family: FocusFamily | null }[];
+  /** The tasks that have fewer tests than the minimum per task of the verdict parameters, and that minimum. */
+  thin?: ThinTask[];
+  minTests?: number;
   /** Set when the proposal log cannot be read (for example the migration is not applied). */
   storeError?: string | null;
 }) {
@@ -48,16 +51,17 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
   const [steps, setSteps] = useState<Step[] | null>(null);
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   // One request per task, one after another: a task takes two or more model calls, and the server pauses a few seconds between runs. It stops at the first failure and keeps what was done.
-  const generateAll = async () => {
+  type Job = { task: string; label: string; body: Record<string, unknown> };
+  const runJobs = async (jobs: Job[]) => {
     setBusy(true); setError(null);
-    const list: Step[] = pending.map((t) => ({ task: t.task, label: labelOf(t), state: "waiting" }));
+    const list: Step[] = jobs.map((j) => ({ task: j.task, label: j.label, state: "waiting" }));
     const mark = (i: number, patch: Partial<Step>) => { list[i] = { ...list[i], ...patch }; setSteps([...list]); };
     setSteps([...list]);
     for (let i = 0; i < list.length; i++) {
       mark(i, { state: "running" });
       let tries = 0;
       for (;;) {
-        const res = await fetch(`/api/admin/un/use-cases/${useCaseId}/testgen`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile, action: "generate", task: list[i].task, ...(pending[i].family ? { family: pending[i].family } : {}) }) });
+        const res = await fetch(`/api/admin/un/use-cases/${useCaseId}/testgen`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile, action: "generate", task: list[i].task, ...jobs[i].body }) });
         const d = (await res.json().catch(() => ({}))) as { error?: string; cases?: number };
         if (res.status === 429 && tries < 5 && /moments ago/.test(d.error ?? "")) { tries++; await sleep((Number(res.headers.get("Retry-After")) || 3) * 1000 + 500); continue; }
         if (!res.ok) { mark(i, { state: "failed", note: d.error ?? tr(lang, "tg.failed", "The request failed.") }); setBusy(false); router.refresh(); return; }
@@ -68,6 +72,10 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
     setBusy(false);
     router.refresh();
   };
+  const generateAll = () => runJobs(pending.map((t) => ({ task: t.task, label: labelOf(t), body: t.family ? { family: t.family } : {} })));
+  // the tasks short of the minimum per task: one request each, for exactly the number missing
+  const missingTotal = thin.reduce((n, t) => n + t.missing, 0);
+  const generateMissing = () => runJobs(thin.map((t) => ({ task: t.task, label: `${t.task} +${t.missing}`, body: { more: t.missing } })));
   // a fixed locale and zone, so the server and the browser render the same text
   const when = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(iso));
   const newestFirst = [...state.proposals].sort((a, b) => b.generated_at.localeCompare(a.generated_at));
@@ -91,6 +99,9 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
             </select>
           </div>
           <button type="button" className={btnPrimary} disabled={busy || !task || !chain.ok || !!storeError} onClick={() => send({ action: "generate", task })}>{busy ? tr(lang, "tg.working", "Working...") : tr(lang, "tg.generate", "Generate cases")}</button>
+          <button type="button" className={btnPrimary} disabled={busy || thin.length === 0 || !chain.ok || !!storeError} onClick={() => void generateMissing()} data-testid="generate-missing">
+            {thin.length === 0 ? tr(lang, "tg.thin.none", "No task is short of tests") : `${tr(lang, "tg.thin.go", "Generate the missing tests")} (${missingTotal}: ${thin.map((t) => `${t.task} +${t.missing}`).join(", ")})`}
+          </button>
           <button type="button" className={btnGhost} disabled={busy || pending.length === 0 || !chain.ok || !!storeError} onClick={generateAll}>
             {pending.length === 0 ? tr(lang, "tg.all.none", "No pending tasks") : `${tr(lang, "tg.all", "Generate for all pending tasks")} (${pending.length}: ${pending.map(labelOf).join(", ")})`}
           </button>
@@ -98,6 +109,7 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
       ) : (
         <p className="mt-3 text-sm font-medium">{tr(lang, "tg.readonly", "Read only. Generating cases needs the scenario propose permission.")}</p>
       )}
+      {mayPropose && minTests > 0 && <p className="mt-2 max-w-[68ch] text-xs text-ink-soft" data-testid="thin-note">{tr(lang, "tg.thin.note", "The verdict parameters ask for at least")} {minTests} {tr(lang, "tg.thin.note2", "tests of each task that call the model. Authority tests do not count: Sijil blocks them before the model runs. The button asks for exactly the number each task is short of, different from the tests it already has or has waiting.")}</p>}
       {mayPropose && !writing && <button type="button" className={`${btnGhost} mt-3`} onClick={() => setWriting("new")}>{tr(lang, "wt.open", "Write a test yourself")}</button>}
       {mayPropose && writing && <WriteTest key={writing === "new" ? "new" : writing.revises} useCaseId={useCaseId} profile={profile} tasks={tasks} prefill={writing === "new" ? null : writing} onClose={() => setWriting(null)} />}
       {error && <p role="alert" className="mt-2 text-sm" style={{ color: "var(--color-v-nogo)" }}>{error}</p>}
