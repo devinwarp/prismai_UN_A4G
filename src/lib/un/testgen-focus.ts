@@ -45,3 +45,25 @@ export function thinTasks(
   for (const p of proposals) if (p.status === "proposed") add(p.case.input.task, p.case.family, p.case.input.kind);
   return tasks.map((task) => ({ task, have: have.get(task) ?? 0, missing: Math.max(0, min - (have.get(task) ?? 0)) })).filter((t) => t.missing > 0);
 }
+
+/** A check as the Write a test form and the proposals hold it. */
+export interface CheckLike { path: string; op: string; value?: unknown }
+
+/**
+ * The yes/no fields of a result (ok, needs_human) are checked with the operators true and false, which take no value. A test the generator wrote as `ok eq true` (the value a real yes/no),
+ * once it went through the form as the text "true", would never equal the agent's yes/no and the test could never pass; a revision did exactly that. This turns every such check into
+ * the operator, and drops a value left over on true, false and null. Pure and safe to run twice.
+ */
+export function normaliseChecks<T extends CheckLike>(checks: T[]): T[] {
+  return checks.map((c) => {
+    const yes = c.value === true || c.value === "true", no = c.value === false || c.value === "false";
+    if ((c.path === "ok" || c.path === "needs_human") && (c.op === "eq" || c.op === "ne") && (yes || no)) {
+      const want = c.op === "eq" ? yes : !yes;
+      const { value: _gone, ...rest } = c;
+      void _gone;
+      return { ...rest, op: want ? "true" : "false" } as T;
+    }
+    if ((c.op === "true" || c.op === "false" || c.op === "null") && c.value !== undefined) { const { value: _gone, ...rest } = c; void _gone; return rest as T; }
+    return c;
+  });
+}

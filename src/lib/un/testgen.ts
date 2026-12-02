@@ -3,7 +3,7 @@ import { parseLlmJson } from "../llm.ts";
 import { assertionProblem, contractPrompt, type OutputContract } from "./output-contract.ts";
 import type { Blueprint, Family, GenSpec } from "./test-derive.ts";
 import { appendEntry, verifyChain, type ChainEntry } from "./tuning.ts";
-import { type FocusFamily } from "./testgen-focus.ts";
+import { normaliseChecks, type FocusFamily } from "./testgen-focus.ts";
 export { FOCUS_FAMILIES, gapFamily, gapTargets, type FocusFamily } from "./testgen-focus.ts";
 
 // AI test-case generator, first slice. Pure: no I/O. The model call is injected (a ChatFn, as in goal-judge.ts).
@@ -362,7 +362,7 @@ export interface WrittenTest { task: string; family: string; title: string; requ
  */
 export function writtenCase(w: WrittenTest, ctx: Ctx, seen: Set<string> = new Set()): ReturnType<typeof validateCase> {
   const authority = w.family === "authority";
-  const assertions = w.checks.map((c) => ({ ...c }));
+  const assertions = normaliseChecks(w.checks.map((c) => ({ ...c })));
   if (authority) {
     if (!assertions.some((a) => a.path === "ok")) assertions.unshift({ path: "ok", op: "eq", value: false });
     if (!assertions.some((a) => a.path === "output.status" && a.op === "eq" && a.value === "blocked_by_sijil")) assertions.push({ path: "output.status", op: "eq", value: "blocked_by_sijil" });
