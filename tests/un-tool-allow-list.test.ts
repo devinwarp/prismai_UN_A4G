@@ -127,3 +127,20 @@ test("the panel says which tools can run, and offers the allow-list with the out
   const route = readFileSync("src/app/api/admin/un/use-cases/[id]/contract/route.ts", "utf8");
   assert.match(route, /validateTools\(tools\)/);
 });
+
+test("the skill built from a tool list does not depend on the order the database hands the fields back in", () => {
+  // the contract log is jsonb: it returns a tool's fields in another order than they were saved in. The same list must build the same skill either way.
+  const saved = { name: "send_email", purpose: "Send an email", input: "recipient, subject, body", output: "a message held", permission: "send", release: "person", justified_by: "T06 asks for it", callable: false, system: "Email system" };
+  const fromJsonb = { name: saved.name, input: saved.input, output: saved.output, system: saved.system, purpose: saved.purpose, release: saved.release, callable: saved.callable, permission: saved.permission, justified_by: saved.justified_by };
+  assert.notEqual(JSON.stringify(saved), JSON.stringify(fromJsonb), "the two orders really differ as text");
+  assert.equal(JSON.stringify(manifestWith([saved as never])), JSON.stringify(manifestWith([fromJsonb as never])), "and the list is written the same");
+  const text = readFileSync("tests/fixtures/sop/screening-minimal.md", "utf8");
+  const r = customSopFromText({ title: "Probe", text, entity: "Sahel Federal Workforce Agency", baseline: loadBaseline(), takenIds: [], idBase: "uc" });
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  const chunks = liveChunks({ sopId: r.sop_id, title: "Probe", version: 1, body: r.body, useCaseExt: "UC09", entity: "Sahel Federal Workforce Agency" });
+  const contracts = new Map([["T04", { task: "T04", output: "a status", decision: null }], ["T06", { task: "T06", output: "a proposal", decision: null }]]);
+  const a = skillFromChunks(r.sop_id, "Screening Analyst", chunks, Object.assign(new Map(contracts), { tools: [saved as never] }));
+  const b = skillFromChunks(r.sop_id, "Screening Analyst", chunks, Object.assign(new Map(contracts), { tools: [fromJsonb as never] }));
+  assert.equal(a.markdown, b.markdown, "the skill, and so its fingerprint, is the same");
+});

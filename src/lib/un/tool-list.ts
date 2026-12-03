@@ -65,8 +65,19 @@ export function validateTools(raw: unknown): { ok: true; tools: ToolSpec[] } | {
   return { ok: true, tools: out };
 }
 
+/**
+ * A tool with its fields in ONE fixed order. The skill carries the list as JSON text and its fingerprint is a hash of that text, so the order of the fields is part of what the hash sees.
+ * The contract log is stored in the database as jsonb, which hands the fields back in a different order than they were saved in: the same list then built a different skill, and a profile
+ * whose list was just approved read as "stored skill is out of date". Every list is written in this order, wherever it came from.
+ */
+export const canonicalTool = (t: ToolSpec): ToolSpec => ({
+  name: t.name, purpose: t.purpose, input: t.input, output: t.output, permission: t.permission, release: t.release, justified_by: t.justified_by,
+  ...(t.callable === false ? { callable: false as const } : {}),
+  ...(t.system !== undefined ? { system: t.system } : {}),
+});
+
 /** The full allow-list: the two base tools and the ones a person added. */
-export const manifestWith = (extra: ToolSpec[]): ToolManifest => ({ version: 1, tools: [...BASE_TOOLS.map((t) => ({ ...t })), ...extra.map((t) => ({ ...t }))] });
+export const manifestWith = (extra: ToolSpec[]): ToolManifest => ({ version: 1, tools: [...BASE_TOOLS.map(canonicalTool), ...extra.map(canonicalTool)] });
 
 /** The tools of a list that cannot be called yet because no integration is registered. */
 export const notYetAvailable = (m: ToolManifest): ToolSpec[] => m.tools.filter((t) => t.callable === false);
