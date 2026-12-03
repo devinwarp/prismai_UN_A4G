@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { contractLines, contractOf, type OutputContract } from "./output-contract.ts";
-import { BASE_TOOLS, type ToolManifest, type ToolSpec } from "./tool-list.ts";
+import { BASE_TOOLS, canonicalTool, type ToolManifest, type ToolSpec } from "./tool-list.ts";
 import { ownedBy } from "./sop/owners.ts";
 import type { SkillFile, SopChunk } from "./sop-kb.ts";
 
@@ -143,7 +143,7 @@ export function compileSkill(sopId: string, profile: string, chunks: SopChunk[],
   let manifest = defaultManifest();
   const fence = toolChunk ? /```json\n([\s\S]*?)\n```/.exec(toolChunk.text)?.[1] : undefined;
   if (fence) { try { const v = JSON.parse(fence) as ToolManifest; if (v && Array.isArray(v.tools)) manifest = v; } catch { /* the validation report says the block is unreadable */ } }
-  if (extraTools.length) manifest = { version: 1, tools: [...manifest.tools, ...extraTools.filter((x) => !manifest.tools.some((t) => t.name === x.name))] };
+  if (extraTools.length) manifest = { version: 1, tools: [...manifest.tools, ...extraTools.filter((x) => !manifest.tools.some((t) => t.name === x.name)).map(canonicalTool)] };
   // the systems this profile's tasks use become tools it needs; none is callable until the entity registers an integration
   const used = new Map<string, string[]>();
   for (const t of tasks) {
