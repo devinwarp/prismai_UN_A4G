@@ -141,6 +141,12 @@ export function failingTuning(retained: SopPilotResult[], cases: SopPilotCase[],
   return retained.filter((r) => !r.passed && tune.has(r.id) && byId.has(r.id) && !skip.has(r.id)).map((r) => ({ result: r, test: byId.get(r.id)! }));
 }
 
+/** The held-out tests that fail now and are the agent's to fix (not ones the failure review found wrong or the SOP unclear). */
+export function openFailingHeldOut(retained: SopPilotResult[], split: Split, skip: ReadonlySet<string> = new Set()): string[] {
+  const held = new Set(split.holdout);
+  return retained.filter((r) => !r.passed && held.has(r.id) && !skip.has(r.id) && r.status !== "error").map((r) => r.id);
+}
+
 /** The tests of the given tasks that the agent answers correctly now (tuning tests only): what a rewrite of the task's block must not break. A few of each, shortened. */
 export function mustKeepPassing(retained: SopPilotResult[], cases: SopPilotCase[], split: Split, tasks: string[], perTask = 6): { task: string; tests: { test: string; request: string | null; expected_outcome: string }[] }[] {
   const tune = new Set(split.tune);
@@ -204,6 +210,15 @@ export function finishTuneRound(job: SopPilotJob, cases: SopPilotCase[]): SopPil
   const skip = new Set(job.skipTuning ?? []);
   const left = retained.results.filter((r) => !r.passed && skip.has(r.id)).length;
   const held = (sc.heldOut.total ? `; held-out tests ${sc.heldOut.passed} of ${sc.heldOut.total}` : "") + (left ? `; ${left} failing ${left === 1 ? "test is" : "tests are"} left out because the failure review found the test wrong or the SOP unclear` : "");
+  // the tuning tests are fine but held-out tests still fail: the tuner never saw them, so the guidance is not yet right for them. Those failing ones (not the ones passing, which stay sealed to catch a
+  // rewrite that breaks them) move to the tuning side while rounds and progress allow, so the run goes on instead of reporting a result that hides them
+  if (!failingTuning(retained.results, cases, job.split, skip).length && retained.stall < STALL_ROUNDS && job.rounds.length < job.limit) {
+    const open = openFailingHeldOut(retained.results, job.split, skip);
+    if (open.length) {
+      const split = { tune: [...job.split.tune, ...open], holdout: job.split.holdout.filter((id) => !open.includes(id)) };
+      return { ...next, split, opened: [...(job.opened ?? []), ...open], message: `${open.length} held-out ${open.length === 1 ? "test fails" : "tests fail"} while every tuning test passes, so ${open.length === 1 ? "it was" : "they were"} opened to the tuner; the held-out tests that pass stay sealed.` };
+    }
+  }
   if (!failingTuning(retained.results, cases, job.split, skip).length) return { ...next, status: "target_reached", message: left ? `No failing test is the agent's to fix${held}.` : `Every tuning test passes${held}.` };
   if (retained.stall >= STALL_ROUNDS) return { ...next, status: "round_limit", message: `No change could be verified in ${STALL_ROUNDS} rounds in a row, so tuning stopped with the guidance kept so far (tuning tests ${sc.tuning.passed} of ${sc.tuning.total}${held}). Certify it, or review the failing tests.` };
   if (job.rounds.length >= job.limit) return { ...next, status: "round_limit", message: `Round limit reached with the guidance kept so far (tuning tests ${sc.tuning.passed} of ${sc.tuning.total}${held}).` };

@@ -106,12 +106,13 @@ function Loop({ job, running, triage, canApply, busy, onApply }: { job: SopPilot
   }, null) : null;
   const kept = job.mode === "tune" && job.split && job.retained ? splitCounts(job.retained.results, job.split) : null;
   const skipped = job.skipTuning?.length ?? 0;
+  const opened = job.opened?.length ?? 0;
   return (
     <>
     {kept && job.retained && (
       <div className="mt-3 rounded-lg border border-line px-3 py-2 text-sm" data-testid="kept-so-far">
         <p><span className="font-medium">Kept so far (what certify would run):</span> tuning {kept.tuning}, held-out {kept.heldOut} · guidance kept for {Object.keys(job.retained.blocks.tasks).length ? Object.keys(job.retained.blocks.tasks).join(", ") : "no task (the skill alone)"}.</p>
-        <p className="mt-1 text-xs text-ink-soft">Each round below is an attempt. A rewritten task is kept only if it fixes a failing test and breaks none; otherwise it is reverted, so a worse attempt does not make the kept result worse.{skipped ? ` ${skipped} failing ${skipped === 1 ? "test is" : "tests are"} left out of tuning: the failure review found the test wrong or the SOP unclear.` : ""}</p>
+        <p className="mt-1 text-xs text-ink-soft">Each round below is an attempt. A rewritten task is kept only if it fixes a failing test and breaks none; otherwise it is reverted, so a worse attempt does not make the kept result worse.{skipped ? ` ${skipped} failing ${skipped === 1 ? "test is" : "tests are"} left out of tuning: the failure review found the test wrong or the SOP unclear.` : ""}{opened ? ` ${opened} held-out ${opened === 1 ? "test that failed was" : "tests that failed were"} opened to the tuner once the tuning tests passed; the held-out tests that pass stay sealed, so the held-out score now counts those only.` : ""}</p>
       </div>
     )}
     <ol className="mt-4 space-y-0" aria-label="The tuning loop">
