@@ -18,7 +18,7 @@ import {
   approvedSopCases, bestSopRound, reevaluate, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_BATCH_SIZE, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
   type RescoreNote, type SopPilotCase, type SopPilotJob,
 } from "@/lib/un/sop-pilot";
-import { checkBudget, limitsFromEnv, plannedRunCalls } from "@/lib/un/sop-pilot-budget";
+import { checkBudget, limitsFromEnv, plannedRunCalls, raisedLimits } from "@/lib/un/sop-pilot-budget";
 import { pilotOrder } from "@/lib/un/sop-pilot-order";
 import { shortList, shortTasks } from "@/lib/un/sop-pilot-short";
 import { buildSopPilotReport } from "@/lib/un/sop-pilot-report";
@@ -370,9 +370,15 @@ export async function POST(request: Request, { params }: Ctx) {
       if (short.length) return conflict(`Certify records the report, and these tasks are short of tests, so it could only come back inconclusive (${shortList(short)}). Add the missing tests on the Tests page and approve the set first.`);
     }
     const reps = mode === "certify" ? Math.min(MAX_CERTIFY_REPS, Math.max(1, suite.params.min_runs_per_test)) : undefined;
-    const limits = limitsFromEnv();
+    const inForce = limitsFromEnv();
+    // a person who may raise the limits can start the run under higher ones, up to a ceiling; the run records who did
+    const asked = body.limit_run !== undefined || body.limit_day !== undefined;
+    if (asked) { const may = who.decide("pilot.limit"); if (!may.ok) return forbidden(`Raising the model-call limit is for the process owner, the entity admin or the governance admin. ${may.reason}`); }
+    const raised = asked ? raisedLimits(inForce, { run: body.limit_run, day: body.limit_day }) : { ok: true as const, limits: inForce, raised: false };
+    if (!raised.ok) return bad(raised.error);
+    const limits = raised.limits;
     const need = plannedRunCalls(mode, suite.cases.length, limit, reps);
-    if (need > limits.run) return conflict(`This run needs about ${need} model calls (${suite.cases.length} approved tests${mode === "tune" ? `, up to ${limit} rounds` : mode === "certify" ? `, each run ${reps} times` : ""}) and the limit is ${limits.run} per run. Approve fewer tests, use fewer rounds, or raise SOP_PILOT_RUN_CALLS.`);
+    if (need > limits.run) return NextResponse.json({ error: `This run needs about ${need} model calls (${suite.cases.length} approved tests${mode === "tune" ? `, up to ${limit} rounds` : mode === "certify" ? `, each run ${reps} times` : ""}) and the limit is ${limits.run} per run. Raise the limit with the button below (the process owner, entity admin or governance admin can), approve fewer tests, or use fewer rounds.`, limit_needed: need }, { status: 409 });
     const previous = row?.job;
     const reusable = previous && previous.contextHash === suite.context.hash && previous.testHash === suite.testHash && previous.paramsHash === suite.paramsHash && previous.model === model && previous.screening === screening;
     // tune starts from the best guidance found so far; certify runs the best guidance found so far (none: the skill alone)
@@ -384,7 +390,7 @@ export async function POST(request: Request, { params }: Ctx) {
       caseCount: suite.cases.length * (reps ?? 1), contextHash: suite.context.hash, skillHash: suite.skill.sha256, skillVersion: await skillVersionOf(scope.orgId, scope.useCaseId, scope.profile, suite.skill.sha256), testHash: suite.testHash, paramsHash: suite.paramsHash,
       model, tunerModel, screening, target: SOP_PILOT_TARGET, startedAt: new Date().toISOString(), actor: who.email ?? who.id, message: null,
       cases: suite.cases.map((test) => ({ id: test.id, title: test.title, task: test.input.task, family: test.family })), ...(reps ? { reps } : {}),
-      calls: 0, limits, updatedAt: new Date().toISOString(), driver: "server",
+      calls: 0, limits, ...(raised.raised ? { limitsRaised: { by: who.email ?? who.id, at: new Date().toISOString(), from: inForce } } : {}), updatedAt: new Date().toISOString(), driver: "server",
     };
     if (!(await startSopPilot(scope, job))) return conflict("A Pilot is already running for this profile.");
     schedule(job.id);

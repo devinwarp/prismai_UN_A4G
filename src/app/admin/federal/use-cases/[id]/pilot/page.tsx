@@ -106,7 +106,7 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
 
             {need?.ok && need.sop && <ToolListNotice useCaseId={id} profile={current.name} markdown={need.sop.skill?.markdown} />}
 
-            {!reference ? <SopPilotControls key={current.name} useCaseId={id} profile={current.name} mayRun={mayRun} mayTune={mayTune} short={short} /> : (
+            {!reference ? <SopPilotControls key={current.name} useCaseId={id} profile={current.name} mayRun={mayRun} mayTune={mayTune} mayRaise={perms.can("pilot.limit", id)} short={short} /> : (
             <section className={`${card} mt-6`} aria-labelledby="pi-run">
               <h2 id="pi-run" className="font-display text-xl font-medium">{current.name}</h2>
               {mayRun ? <div className="mt-3"><RunPilot useCaseId={id} profile={current.name} /></div> : <p className="mt-3 text-sm font-medium"><T k="pi.readonly" en="Read only. Running the pilot needs the pilot run permission." /></p>}

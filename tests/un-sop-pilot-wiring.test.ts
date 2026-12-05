@@ -33,9 +33,9 @@ test("a step that would pass a limit is refused before any call, naming which li
 });
 
 test("a whole run is refused at the start when it cannot finish inside its limit", () => {
-  assert.equal(plannedRunCalls("pilot", 6, 1), 6);
-  assert.equal(plannedRunCalls("tune", 6, 5), 6 + 4 * 7, "the baseline, then per further round one tuning call and every test");
-  assert.equal(plannedRunCalls("certify", 6, 1, 3), 18);
+  assert.equal(plannedRunCalls("pilot", 6, 1), 6 + 6, "every test, and the query plan of each");
+  assert.equal(plannedRunCalls("tune", 6, 5), 6 + 4 * 7 + 6, "the baseline, then per further round one tuning call and every test, and the query plan of each test");
+  assert.equal(plannedRunCalls("certify", 6, 1, 3), 18 + 6);
   assert.ok(plannedRunCalls("tune", 20, 12) > DEFAULT_RUN_CALLS, "a large profile with many rounds exceeds the default");
 });
 

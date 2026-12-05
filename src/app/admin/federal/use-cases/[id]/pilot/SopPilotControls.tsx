@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MAX_DAY_CALLS, MAX_RUN_CALLS } from "@/lib/un/sop-pilot-budget";
 import { roundScore } from "@/lib/un/sop-pilot-score";
 import { heartbeat, minutesLeft, tally, titleOf } from "@/lib/un/sop-pilot-progress";
 import type { SopPilotJob, SopPilotResult, SopPilotRound } from "@/lib/un/sop-pilot";
@@ -152,7 +153,7 @@ function Loop({ job, running }: { job: SopPilotJob; running: boolean }) {
   );
 }
 
-export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, short = [] }: { useCaseId: string; profile: string; mayRun: boolean; mayTune: boolean; /** Tasks short of the minimum number of tests: Certify is held back while there are any. */ short?: { task: string; have: number; needed: number }[] }) {
+export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise = false, short = [] }: { useCaseId: string; profile: string; mayRun: boolean; mayTune: boolean; /** May raise the model-call limit of a run (the process owner, the entity admin, the governance admin). */ mayRaise?: boolean; /** Tasks short of the minimum number of tests: Certify is held back while there are any. */ short?: { task: string; have: number; needed: number }[] }) {
   const url = `/api/admin/un/use-cases/${useCaseId}/pilot/sop`;
   const router = useRouter();
   const [data, setData] = useState<Delivery>({ job: null });
@@ -168,7 +169,7 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, short = 
   const call = useCallback(async (payload: Record<string, unknown>) => {
     const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, profile }) });
     const body = (await response.json().catch(() => ({}))) as Delivery;
-    if (!response.ok) throw new Error(body.error || "The Pilot request could not complete.");
+    if (!response.ok) { const e = new Error(body.error || "The Pilot request could not complete.") as Error & { need?: number }; e.need = (body as { limit_needed?: number }).limit_needed; throw e; }
     return body;
   }, [url, profile]);
 
@@ -228,9 +229,19 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, short = 
     lastStatus.current = now;
   }, [job?.status, job?.reportId, router]);
 
-  async function start(mode: SopPilotJob["mode"]) {
-    setBusy(true); setError("");
-    try { setData(await call({ action: "start", mode, rounds })); } catch (err) { setError(err instanceof Error ? err.message : "The run could not start."); }
+  // a run the limit refused: what it needs, so a person who may raise the limit can start it under a higher one
+  const [need, setNeed] = useState<{ mode: SopPilotJob["mode"]; calls: number } | null>(null);
+  // limits typed in the panel: they apply to the next run started
+  const [askRun, setAskRun] = useState("");
+  const [askDay, setAskDay] = useState("");
+  async function start(mode: SopPilotJob["mode"], extra: Record<string, unknown> = {}) {
+    setBusy(true); setError(""); setNeed(null);
+    const ask = mayRaise ? { ...(askRun.trim() ? { limit_run: Number(askRun) } : {}), ...(askDay.trim() ? { limit_day: Number(askDay) } : {}) } : {};
+    try { setData(await call({ action: "start", mode, rounds, ...ask, ...extra })); } catch (err) {
+      setError(err instanceof Error ? err.message : "The run could not start.");
+      const calls = (err as { need?: number }).need;
+      if (calls) setNeed({ mode, calls });
+    }
     finally { setBusy(false); }
   }
   async function resume() {
@@ -279,6 +290,23 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, short = 
       </p>
 
       {error && <p role="alert" className="mt-3 text-sm text-ember">✕ {error}</p>}
+      {need && mayRaise && (
+        <p className="mt-2">
+          <button type="button" className={btnPrimary} disabled={busy} onClick={() => void start(need.mode, { limit_run: need.calls, limit_day: Math.max(limits.day, (data.dayCalls ?? 0) + need.calls) })} data-testid="raise-limit">Raise the limit to {need.calls} calls and start</button>
+          <span className="ms-2 text-xs text-ink-soft">For this run only. It is recorded with the run: who raised it and what it was.</span>
+        </p>
+      )}
+      {need && !mayRaise && <p className="mt-2 text-sm text-ink-soft" data-testid="raise-limit-ask">Ask the process owner, the entity admin or the governance admin to raise the limit.</p>}
+      {mayRaise && (
+        <details className="mt-3 text-sm" data-testid="limits-panel">
+          <summary className="cursor-pointer underline underline-offset-4">Model-call limits ({limits.run} a run, {limits.day} a day)</summary>
+          <p className="mt-2 max-w-[70ch] text-xs text-ink-soft">Each run is stopped before it passes its limit, so a run cannot spend more than this. Enter a higher number to apply it to the next run you start; leave a box empty to keep the limit in force. The ceiling is {MAX_RUN_CALLS.toLocaleString("en-GB")} a run and {MAX_DAY_CALLS.toLocaleString("en-GB")} a day. The limit can only be raised here, never lowered.</p>
+          <div className="mt-2 flex flex-wrap items-end gap-3">
+            <label className="grid gap-1 text-xs">Calls allowed in one run<input className={`${field} w-28`} type="number" min={limits.run} max={MAX_RUN_CALLS} step={1} value={askRun} placeholder={String(limits.run)} onChange={(e) => setAskRun(e.target.value)} disabled={busy} /></label>
+            <label className="grid gap-1 text-xs">Calls allowed a day for this use case<input className={`${field} w-28`} type="number" min={limits.day} max={MAX_DAY_CALLS} step={1} value={askDay} placeholder={String(limits.day)} onChange={(e) => setAskDay(e.target.value)} disabled={busy} /></label>
+          </div>
+        </details>
+      )}
       {!loaded && <p className="mt-3 text-sm text-ink-soft" role="status">Loading the Pilot…</p>}
       {job?.exempt && <p role="note" className="mt-3 rounded-lg border border-line bg-paper-deep px-3 py-2 text-sm"><span className="font-medium">Ran out of the usual order.</span> {job.exempt}</p>}
 
@@ -349,7 +377,7 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, short = 
             <p className="mt-2 text-xs text-ink-soft">Running now: {job.cases.slice(round.results.length, round.results.length + 3).map((c) => titleOf(c.title)).join(" · ")}</p>
           )}
           <p className="mt-3 text-xs text-ink-soft tabular-nums">
-            Model calls this run: {job.calls ?? 0} of {limits.run} · today for this use case: {data.dayCalls ?? "?"} of {limits.day} · time working: {duration(job.elapsedMs ?? 0)} · cost: {usd(job.costUsd)} · {job.model}
+            Model calls this run: {job.calls ?? 0} of {limits.run} · today for this use case: {data.dayCalls ?? "?"} of {limits.day}{job.limitsRaised ? ` · limit raised by ${job.limitsRaised.by} from ${job.limitsRaised.from.run} a run` : ""} · time working: {duration(job.elapsedMs ?? 0)} · cost: {usd(job.costUsd)} · {job.model}
           </p>
           {job.message && job.status !== "running" && <p className="mt-2 text-sm" role={job.status === "error" || job.status === "budget" ? "alert" : undefined}>{job.status === "error" || job.status === "budget" ? "✕ " : ""}{job.message}</p>}
         </div>

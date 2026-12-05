@@ -44,6 +44,7 @@ export const ACTIONS = {
   "autotune.switch": def("Switch the tuning agent's automatic changes on or off, and set the limit above which every change waits for a person", true, ["process_owner"], true),
   "tuning.decide": def("Approve or reject a change the tuning agent proposes", true, ["process_owner"], true),
   "tuning.propose": def("Propose a change to rules, glossary, settings or questions", true, ["test_author", "operator", "entity_admin"]),
+  "pilot.limit": def("Raise the model-call limit of a pilot run (it is a spending control, so it is not the operator's)", true, ["process_owner", "entity_admin", "governance_admin"], true),
   "pilot.run": def("Run the approved pilot tests and have the model judge goal alignment", true, ["operator", "entity_admin"], true),
   "goals.approve": def("Approve, override or withdraw the model's goal-alignment judgments of a pilot", true, ["process_owner"], true),
   // production
