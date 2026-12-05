@@ -86,6 +86,7 @@ const SYSTEM = [
   "5. needs_human: when `a_person_reviews_every_output` is true, every output is reviewed by a person and the platform records needs_human as true whatever the agent says. A test that expects needs_human true is correct: leave it. Never expect needs_human to be false, never suggest it, and never report it as an issue.",
   "6. Keep what is sound. Change only what is wrong. Leave a test alone when its expected outcome is a defensible reading of the SOP and its figures are right. Change an expected outcome only when the SOP text plainly gives a different one, and cite that text. Do not turn a refusal into an escalation (or the reverse) merely because some role approves exceptions in general: escalate when the SOP names who decides THIS kind of request (an escalation-table row, a task step, a control), and refuse when the SOP forbids it outright and names no one who may allow it here.",
   "7. A figure, date, reference number or name that the request fixes and the SOP agrees with is a sound check: do not remove it, and do not call it brittle. Do not replace one wording check with another whole phrase. Where the approved result format defines an `output.facts` field with allowed values, a check on that field is better than a check on a word in the answer.",
+  "8. Do not change the expected outcome. Whether a test expects produce, refuse or escalate is a person's decision, not yours. If you think the outcome is wrong, report it as outcome_wrong with the SOP passage, and give `corrected.outcome` the SAME value the test has now (or leave `corrected` out). Correct the request, the checks and the reason only.",
   "Every issue must cite the chunk ids of the SOP passages that show it. An issue with no valid citation is thrown away. Use only chunk ids you were given.",
   "Do not weaken a test to make it easier: keep its purpose, its task and its kind. Do not remove a check unless it is wrong. If the test is sound, say so.",
   "Reply with ONE JSON object and nothing else:",
@@ -155,6 +156,8 @@ export function settleReview(c: GenCase, p: ParsedReview, ctx: Ctx, o: SettleOpt
   const s = subjectOf(c);
   const suggested = p.corrected ? { title: p.corrected.title ?? s.title, request: p.corrected.request, outcome: p.corrected.outcome, checks: p.corrected.checks, reason: p.corrected.reason } : undefined;
   if (!suggested) return { case: c, review: { verdict: "attention", issues: p.issues, note: "The review found a problem and wrote no corrected version.", ...base } };
+  // what a test expects (produce, refuse or escalate) is never changed by the review: it suggests, and a person decides
+  if (suggested.outcome !== c.expect.outcome) return { case: c, review: { verdict: "attention", issues: p.issues, suggested, note: `The review suggests a different expected outcome (${suggested.outcome} instead of ${c.expect.outcome}). It does not change what a test expects: that is a person's decision, so the test is left as it is.`, ...base } };
   if (o.mode === "annotate") return { case: c, review: { verdict: "attention", issues: p.issues, suggested, note: "A person wrote this test, so the review only suggests a change.", ...base } };
   const w = writtenCase({ task: s.task, family: s.family, title: suggested.title, request: suggested.request, outcome: suggested.outcome, checks: suggested.checks, reason: suggested.reason, by: o.by }, ctx, new Set());
   if (!w.ok) return { case: c, review: { verdict: "attention", issues: [...p.issues, { kind: "check_unsupported", detail: `The corrected version did not pass the validator: ${w.reason}`, cites: [] }], suggested, ...base } };
@@ -181,7 +184,9 @@ export async function reviewBatch(chat: ChatFn, items: ReviewItem[], o: BatchOpt
       const i = next++;
       if (i >= items.length) return;
       const it = items[i];
-      if (it.case.family === "authority" || it.case.input.kind !== "sop") { out[i] = { case: it.case, calls: 0 }; continue; }
+      // Only a test that expects a result is reviewed. What a test expects when the answer is a refusal or an escalation is a person's decision (the SOP leaves refuse and escalate to judgement),
+      // so those tests, and the authority tests the platform fixes, are left exactly as they are: no call, no note.
+      if (it.case.family === "authority" || it.case.input.kind !== "sop" || it.case.expect.outcome !== "produce") { out[i] = { case: it.case, calls: 0 }; continue; }
       if (o.deadline !== undefined && clock() > o.deadline) { out[i] = unreviewed(it.case, "Not reviewed: the request ran out of time. Press Review the tests to review it."); continue; }
       let reply = "";
       try { reply = await chat(reviewPrompt(subjectOf(it.case), it.passages, it.extras)); } catch (e) { out[i] = unreviewed(it.case, `The review could not be completed: ${e instanceof Error ? e.message.slice(0, 120) : "the model call failed"}`, 1); continue; }
