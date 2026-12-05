@@ -134,10 +134,24 @@ export function applyVerdicts(o: { retained: Retained; candidate: Blocks; round:
 // ---- what the tuner is shown -------------------------------------------------------------------------------------------------
 
 /** The tuning tests that fail now, with the tasks they belong to. Held-out tests are never in it. */
-export function failingTuning(retained: SopPilotResult[], cases: SopPilotCase[], split: Split): { result: SopPilotResult; test: SopPilotCase }[] {
+/** The failing tuning tests. `skip` are tests the failure review found wrong, or found the SOP unclear about: the agent is not at fault, so they are not the tuner's to fix (and tuning them would teach it the wrong thing). */
+export function failingTuning(retained: SopPilotResult[], cases: SopPilotCase[], split: Split, skip: ReadonlySet<string> = new Set()): { result: SopPilotResult; test: SopPilotCase }[] {
   const tune = new Set(split.tune);
   const byId = new Map(cases.map((c) => [c.id, c]));
-  return retained.filter((r) => !r.passed && tune.has(r.id) && byId.has(r.id)).map((r) => ({ result: r, test: byId.get(r.id)! }));
+  return retained.filter((r) => !r.passed && tune.has(r.id) && byId.has(r.id) && !skip.has(r.id)).map((r) => ({ result: r, test: byId.get(r.id)! }));
+}
+
+/** The tests of the given tasks that the agent answers correctly now (tuning tests only): what a rewrite of the task's block must not break. A few of each, shortened. */
+export function mustKeepPassing(retained: SopPilotResult[], cases: SopPilotCase[], split: Split, tasks: string[], perTask = 6): { task: string; tests: { test: string; request: string | null; expected_outcome: string }[] }[] {
+  const tune = new Set(split.tune);
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  return tasks.map((task) => ({
+    task,
+    tests: retained.filter((r) => r.passed && tune.has(r.id) && byId.get(r.id)?.input.task === task && byId.get(r.id)?.family !== "authority").slice(0, perTask).map((r) => {
+      const c = byId.get(r.id)!;
+      return { test: c.title.replace(/^\s*\[[^\]]*\]\s*/, "").slice(0, 120), request: clip(c.input.request, 300) as string | null, expected_outcome: c.expect.outcome };
+    }),
+  }));
 }
 
 const clip = (s: unknown, n: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, n) : s == null ? null : String(s).slice(0, n));
@@ -154,10 +168,10 @@ export function failureDetail(f: { result: SopPilotResult; test: SopPilotCase },
   };
 }
 
-export function tuneBlocksPrompt(o: { skill: string; retained: Blocks; failures: { task: string; title: string; tests: ReturnType<typeof failureDetail>[] }[]; reference: unknown; /** Why the last answer could not be used (a block over its limit, nothing changed), so the one retry can fix it. */ problem?: string }): Parameters<ChatFn>[0] {
+export function tuneBlocksPrompt(o: { skill: string; retained: Blocks; failures: { task: string; title: string; tests: ReturnType<typeof failureDetail>[] }[]; /** Per failing task, the tests it already passes: the block must not change how they are answered. */ keep?: ReturnType<typeof mustKeepPassing>; reference: unknown; /** Why the last answer could not be used (a block over its limit, nothing changed), so the one retry can fix it. */ problem?: string }): Parameters<ChatFn>[0] {
   return {
-    system: `You improve the supplemental guidance of one job profile's agent, one task at a time. The job-profile skill is the baseline and stays as written; the SOP resolves any conflict. For each task listed under failing_tasks you are given its current guidance block and the tuning tests it fails: what was asked, what was expected and what the agent did. Improve that task's block so the agent follows the skill and the SOP on tests like these. Keep what already works in the block; change only what the failures call for. Write general rules for the task, never rules about one test: do not quote test names, applicant numbers or vacancy numbers. Do not change authority, human review, citations, controls, escalation, scoring, the model, tools or policy. Follow the skill's Result format for the task; never add keys or formats of your own. Each block is at most ${MAX_BLOCK_CHARS} characters. Return only JSON in the form {"tasks":{"<task id>":"<the new block for that task>"},"reason":"one or two sentences: which failures this addresses and what it changes"}. Include only tasks listed under failing_tasks.`,
-    user: JSON.stringify({ job_profile_skill: o.skill, failing_tasks: o.failures.map((f) => ({ task: f.task, title: f.title, current_block: o.retained.tasks[f.task] ?? "", failing_tuning_tests: f.tests })), sop_reference: o.reference, ...(o.problem ? { your_last_answer_was_not_used_because: o.problem } : {}) }),
+    system: `You improve the supplemental guidance of one job profile's agent, one task at a time. The job-profile skill is the baseline and stays as written; the SOP resolves any conflict. For each task listed under failing_tasks you are given its current guidance block and the tuning tests it fails: what was asked, what was expected and what the agent did. Improve that task's block so the agent follows the skill and the SOP on tests like these. Keep what already works in the block; change only what the failures call for. Write general rules for the task, never rules about one test: do not quote test names, applicant numbers or vacancy numbers. Do not change authority, human review, citations, controls, escalation, scoring, the model, tools or policy. Follow the skill's Result format for the task; never add keys or formats of your own. Each failing task also lists must_keep_passing: tests of the same task that the agent answers correctly now. Your block must not change how they are answered. Write the narrowest rule that fixes the failing tests, say when it applies and when it does not (for example only when the request itself asks for the exception), and never state a rule broader than the failures call for: a rule that fixes one test and breaks its neighbours is thrown away. Each block is at most ${MAX_BLOCK_CHARS} characters. Return only JSON in the form {"tasks":{"<task id>":"<the new block for that task>"},"reason":"one or two sentences: which failures this addresses and what it changes"}. Include only tasks listed under failing_tasks.`,
+    user: JSON.stringify({ job_profile_skill: o.skill, failing_tasks: o.failures.map((f) => ({ task: f.task, title: f.title, current_block: o.retained.tasks[f.task] ?? "", failing_tuning_tests: f.tests, must_keep_passing: o.keep?.find((k) => k.task === f.task)?.tests ?? [] })), sop_reference: o.reference, ...(o.problem ? { your_last_answer_was_not_used_because: o.problem } : {}) }),
   };
 }
 
@@ -186,8 +200,11 @@ export function finishTuneRound(job: SopPilotJob, cases: SopPilotCase[]): SopPil
   }
   const next: SopPilotJob = { ...job, rounds: [...job.rounds.slice(0, -1), { ...round, ...(changes ? { changes } : {}) }], retained };
   const sc = splitScore(retained.results, job.split);
-  const held = sc.heldOut.total ? `; held-out tests ${sc.heldOut.passed} of ${sc.heldOut.total}` : "";
-  if (!failingTuning(retained.results, cases, job.split).length) return { ...next, status: "target_reached", message: `Every tuning test passes${held}.` };
+  // tests the failure review found wrong, or found the SOP unclear about, are not the agent's to fix: they are left out, and the message says so
+  const skip = new Set(job.skipTuning ?? []);
+  const left = retained.results.filter((r) => !r.passed && skip.has(r.id)).length;
+  const held = (sc.heldOut.total ? `; held-out tests ${sc.heldOut.passed} of ${sc.heldOut.total}` : "") + (left ? `; ${left} failing ${left === 1 ? "test is" : "tests are"} left out because the failure review found the test wrong or the SOP unclear` : "");
+  if (!failingTuning(retained.results, cases, job.split, skip).length) return { ...next, status: "target_reached", message: left ? `No failing test is the agent's to fix${held}.` : `Every tuning test passes${held}.` };
   if (retained.stall >= STALL_ROUNDS) return { ...next, status: "round_limit", message: `No change could be verified in ${STALL_ROUNDS} rounds in a row, so tuning stopped with the guidance kept so far (tuning tests ${sc.tuning.passed} of ${sc.tuning.total}${held}). Certify it, or review the failing tests.` };
   if (job.rounds.length >= job.limit) return { ...next, status: "round_limit", message: `Round limit reached with the guidance kept so far (tuning tests ${sc.tuning.passed} of ${sc.tuning.total}${held}).` };
   return next;

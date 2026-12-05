@@ -153,6 +153,12 @@ export async function triageBatch(chat: ChatFn, items: FailureItem[], o: Failure
   return out;
 }
 
+/** The ids of the tests whose latest finding says the test is wrong or the SOP is unclear: the tuner leaves these out. A test with no finding, or one the agent got wrong, is not in the list. */
+export function notTheAgents(blueprints: { id: string; gen?: { case_id?: string } }[], proposals: { case: { id: string }; triage?: FailureFinding }[]): string[] {
+  const skip = new Set(proposals.filter((p) => p.triage && p.triage.kind !== "agent_wrong").map((p) => p.case.id));
+  return blueprints.filter((b) => b.gen?.case_id && skip.has(b.gen.case_id)).map((b) => b.id);
+}
+
 /** The findings of a profile by the id of the TEST (the id a pilot result carries), from the test set's blueprints and the proposal log. */
 export function triageByTestId(blueprints: { id: string; gen?: { case_id?: string } }[], proposals: { case: { id: string }; triage?: FailureFinding }[]): Record<string, TriagedFinding> {
   const byCase = new Map(proposals.filter((p) => p.triage).map((p) => [p.case.id, p.triage as FailureFinding]));

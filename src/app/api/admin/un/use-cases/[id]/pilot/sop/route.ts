@@ -28,7 +28,7 @@ import { taskRetrievalRequired } from "@/lib/un/sop-test-context";
 import type { Planner } from "@/lib/un/retrieval-plan";
 import { loadAttachment } from "@/lib/un/sop-version-store";
 import { loadTestLog, requiredFor } from "@/lib/un/test-set-store";
-import { triageByTestId } from "@/lib/un/failure-review";
+import { notTheAgents, triageByTestId } from "@/lib/un/failure-review";
 import { loadGenLog } from "@/lib/un/testgen-store";
 import { replayGen } from "@/lib/un/testgen";
 import { inForce, replayTestSet, verifyTest } from "@/lib/un/test-sets";
@@ -38,7 +38,7 @@ import { replayParams, verifyParams } from "@/lib/un/verdict-params";
 import { assembleBlocks } from "@/lib/un/sop-tuner";
 import { skillVersionOf } from "@/lib/un/skill-version-store";
 import { EmbedderLoadingError, ensureEmbedder, warmEmbedder } from "@/lib/un/vector";
-import { failingTuning, failureDetail, finishTuneRound, instructionsFor, mergeProposal, retainedGuidance, splitTests, tuneBlocksPrompt } from "@/lib/un/sop-tuner";
+import { failingTuning, failureDetail, finishTuneRound, instructionsFor, mergeProposal, mustKeepPassing, retainedGuidance, splitTests, tuneBlocksPrompt } from "@/lib/un/sop-tuner";
 
 export const maxDuration = 90;
 /** How long one step waits for the embedding model before it answers "busy" (a cold start loads or downloads it). Well inside maxDuration, so the rest of the step still fits. */
@@ -175,15 +175,17 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
       if (job.split && job.retained) {
         // The tuner as a process (sop-tuner.ts): it reads the failing TUNING tests in full (held-out tests are never shown), may rewrite only the blocks of tasks that fail, and what it writes is
         // kept after the round only where it fixed a failing test and broke nothing that was right.
-        const failing = failingTuning(job.retained.results, suite.cases, job.split);
+        const failing = failingTuning(job.retained.results, suite.cases, job.split, new Set(job.skipTuning ?? []));
         const failures = [...new Set(failing.map((f) => f.test.input.task))].map((task) => ({ task, title: tasks.get(task)?.title ?? task, tests: failing.filter((f) => f.test.input.task === task).map((f) => failureDetail(f, formatRule(f.result))) }));
         const failingIds = failures.map((f) => f.task);
-        let m = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, reference }), keep);
+        // the tests of those tasks the agent already answers correctly: a rewrite of the task's block must not break them
+        const mustKeep = mustKeepPassing(job.retained.results, suite.cases, job.split, failingIds);
+        let m = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, keep: mustKeep, reference }), keep);
         usage = spend = m.usage;
         let merged = mergeProposal(job.retained.blocks, m.result, failingIds);
         // an answer that could not be used (a block over its limit, nothing changed) is given back once with the reason; both calls are kept in what the step spent
         if (!merged.ok && Date.now() - stepStart < STEP_BUDGET_MS - 25_000) {
-          const again = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, reference, problem: merged.why }), (u) => keep(addSnapshots(m.usage, u)));
+          const again = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, keep: mustKeep, reference, problem: merged.why }), (u) => keep(addSnapshots(m.usage, u)));
           usage = spend = addSnapshots(usage, again.usage);
           m = again;
           merged = mergeProposal(job.retained.blocks, m.result, failingIds);
@@ -398,6 +400,14 @@ export async function POST(request: Request, { params }: Ctx) {
     const limits = raised.limits;
     const need = plannedRunCalls(mode, suite.cases.length, limit, reps);
     if (need > limits.run) return NextResponse.json({ error: `This run needs about ${need} model calls (${suite.cases.length} approved tests${mode === "tune" ? `, up to ${limit} rounds` : mode === "certify" ? `, each run ${reps} times` : ""}) and the limit is ${limits.run} per run. Raise the limit with the button below (the process owner, entity admin or governance admin can), approve fewer tests, or use fewer rounds.`, limit_needed: need }, { status: 409 });
+    // the tests the failure review found wrong, or found the SOP unclear about, are not the agent's to fix: tuning leaves them out
+    const skipTuning: string[] = mode === "tune" ? await (async () => {
+      try {
+        const blueprints = replayTestSet(await loadTestLog(scope.orgId, scope.useCaseId, scope.profile)).blueprints;
+        const ids = new Set(suite.cases.map((c) => c.id));
+        return notTheAgents(blueprints, replayGen(await loadGenLog(scope.orgId, scope.useCaseId, scope.profile), blueprints).proposals).filter((x) => ids.has(x));
+      } catch { return []; }
+    })() : [];
     const previous = row?.job;
     const reusable = previous && previous.contextHash === suite.context.hash && previous.testHash === suite.testHash && previous.paramsHash === suite.paramsHash && previous.model === model && previous.screening === screening;
     // tune starts from the best guidance found so far; certify runs the best guidance found so far (none: the skill alone)
@@ -405,7 +415,7 @@ export async function POST(request: Request, { params }: Ctx) {
     const carried = reusable ? (previous.mode === "certify" ? (previous.rounds[0]?.instructions ?? "") : retainedGuidance(previous, bestSopRound(previous)?.instructions)) : "";
     const job: SopPilotJob = {
       id: randomUUID(), status: "running", mode, limit, rounds: [{ instructions: carried, results: [] }],
-      ...(mode === "tune" ? { split: splitTests(suite.cases, suite.context.hash) } : {}),
+      ...(mode === "tune" ? { split: splitTests(suite.cases, suite.context.hash), ...(skipTuning.length ? { skipTuning } : {}) } : {}),
       caseCount: suite.cases.length * (reps ?? 1), contextHash: suite.context.hash, skillHash: suite.skill.sha256, skillVersion: await skillVersionOf(scope.orgId, scope.useCaseId, scope.profile, suite.skill.sha256), testHash: suite.testHash, paramsHash: suite.paramsHash,
       model, tunerModel, screening, target: SOP_PILOT_TARGET, startedAt: new Date().toISOString(), actor: who.email ?? who.id, message: null,
       cases: suite.cases.map((test) => ({ id: test.id, title: test.title, task: test.input.task, family: test.family })), ...(reps ? { reps } : {}),

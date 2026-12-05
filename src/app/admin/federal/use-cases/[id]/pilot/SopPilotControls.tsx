@@ -6,7 +6,7 @@ import { MAX_DAY_CALLS, MAX_RUN_CALLS } from "@/lib/un/sop-pilot-budget";
 import { roundScore } from "@/lib/un/sop-pilot-score";
 import type { TriagedFinding } from "@/lib/un/test-review-types";
 import { TriageNote } from "./TriageNote";
-import { heartbeat, minutesLeft, tally, titleOf } from "@/lib/un/sop-pilot-progress";
+import { heartbeat, minutesLeft, splitCounts, tally, titleOf } from "@/lib/un/sop-pilot-progress";
 import type { SopPilotJob, SopPilotResult, SopPilotRound } from "@/lib/un/sop-pilot";
 import { btnGhost, btnPrimary, card, field, scrollFocus } from "../../../_components/ui";
 
@@ -104,7 +104,16 @@ function Loop({ job, running, triage, canApply, busy, onApply }: { job: SopPilot
     const s = roundScore(r, job.caseCount);
     return s.complete && (!b || s.passed > b.n) ? { i, n: s.passed } : b;
   }, null) : null;
+  const kept = job.mode === "tune" && job.split && job.retained ? splitCounts(job.retained.results, job.split) : null;
+  const skipped = job.skipTuning?.length ?? 0;
   return (
+    <>
+    {kept && job.retained && (
+      <div className="mt-3 rounded-lg border border-line px-3 py-2 text-sm" data-testid="kept-so-far">
+        <p><span className="font-medium">Kept so far (what certify would run):</span> tuning {kept.tuning}, held-out {kept.heldOut} · guidance kept for {Object.keys(job.retained.blocks.tasks).length ? Object.keys(job.retained.blocks.tasks).join(", ") : "no task (the skill alone)"}.</p>
+        <p className="mt-1 text-xs text-ink-soft">Each round below is an attempt. A rewritten task is kept only if it fixes a failing test and breaks none; otherwise it is reverted, so a worse attempt does not make the kept result worse.{skipped ? ` ${skipped} failing ${skipped === 1 ? "test is" : "tests are"} left out of tuning: the failure review found the test wrong or the SOP unclear.` : ""}</p>
+      </div>
+    )}
     <ol className="mt-4 space-y-0" aria-label="The tuning loop">
       {job.rounds.map((round, i) => {
         const score = roundScore(round, job.caseCount);
@@ -141,18 +150,24 @@ function Loop({ job, running, triage, canApply, busy, onApply }: { job: SopPilot
             <details className="rounded-lg border border-line px-3 py-2" open={open}>
               <summary className="cursor-pointer text-sm font-medium">
                 Round {i + 1} · {i === 0 ? (round.instructions ? "best guidance so far" : "the skill alone") : "with the tuning agent's guidance"}
-                {" · "}{score.complete ? `${score.passed} of ${job.caseCount} passed (${pct(score.passed, job.caseCount)})` : `${round.results.length} of ${job.caseCount} run`}
+                {" · "}{job.mode === "tune" && job.split && i > 0 && score.complete ? `this attempt: tuning ${splitCounts(round.results, job.split).tuning}, held-out ${splitCounts(round.results, job.split).heldOut}` : score.complete ? `${score.passed} of ${job.caseCount} passed (${pct(score.passed, job.caseCount)})` : `${round.results.length} of ${job.caseCount} run`}
                 {delta !== null && delta !== 0 ? ` · ${delta > 0 ? "↑ +" : "↓ "}${delta} since round ${i}` : delta === 0 ? ` · no change since round ${i}` : ""}
                 {best && best.i === i && job.mode !== "pilot" && score.complete ? " · best so far" : ""}
                 {score.hardFailure ? " · a hard check failed" : ""}
                 {last && running && !score.complete ? " · running" : ""}
               </summary>
+              {round.changes && round.changes.length > 0 && (
+                <ul className="mt-2 list-disc ps-5 text-xs" data-testid="round-changes" aria-label="What happened to each rewritten task">
+                  {round.changes.map((c) => <li key={c.task}><span className="font-medium">{c.task}</span> {c.verdict === "kept" ? "kept" : "reverted"}: fixed {c.fixed.length}, broke {c.broke.length}{c.heldOutBroke.length ? `, broke ${c.heldOutBroke.length} held-out` : ""}{c.verdict === "reverted" ? " (the guidance goes back to what it was)" : ""}</li>)}
+                </ul>
+              )}
               <Results round={round} job={job} label={`Round ${i + 1} results`} triage={triage} canApply={canApply} busy={busy} onApply={onApply} />
             </details>
           </li>
         );
       })}
     </ol>
+    </>
   );
 }
 
