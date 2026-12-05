@@ -124,8 +124,8 @@ test("the tool allow-list: a listed tool passes, anything else is denied and nam
   assert.equal(no.ok, false);
   assert.match(no.ok ? "" : no.reason, /send_email.*allow-list/);
   assert.equal(checkToolCall(manifest, {}).ok, false);
-  assert.deepEqual(checkToolRequests(manifest, { tool_requests: [{ tool: "search_sop" }, { tool: "post_to_hr_system" }] }), { requested: 2, denied: [{ tool: "post_to_hr_system", reason: checkToolCall(manifest, "post_to_hr_system").ok ? "" : (checkToolCall(manifest, "post_to_hr_system") as { reason: string }).reason }] });
-  assert.deepEqual(checkToolRequests(manifest, { answer: "x" }), { requested: 0, denied: [] });
+  assert.deepEqual(checkToolRequests(manifest, { tool_requests: [{ tool: "search_sop" }, { tool: "post_to_hr_system" }] }), { requested: 2, pending: [], denied: [{ tool: "post_to_hr_system", reason: checkToolCall(manifest, "post_to_hr_system").ok ? "" : (checkToolCall(manifest, "post_to_hr_system") as { reason: string }).reason }] });
+  assert.deepEqual(checkToolRequests(manifest, { answer: "x" }), { requested: 0, denied: [], pending: [] });
   assert.deepEqual(validateManifest(manifest), []);
   assert.ok(validateManifest({ version: 1, tools: [...manifest.tools, { name: "release_offer", purpose: "", input: "", output: "", permission: "send", release: "none", justified_by: "T12" }] }).some((x) => /person does not release/.test(x)));
 });

@@ -86,7 +86,10 @@ test("a job profile with an approved list has the allow-list in its skill and th
   const manifest = m!;
   assert.deepEqual(checkToolRequests(manifest, { tool_requests: [{ tool: "search_sop", input: "x" }] }).denied, []);
   assert.equal(checkToolRequests(manifest, { tool_requests: [{ tool: "place_voice_call" }] }).denied.length, 1);
-  assert.match(checkToolRequests(manifest, { tool_requests: [{ tool: "send_email" }] }).denied[0].reason, /integration/);
+  // a listed tool with no integration yet is PENDING, not denied: the pilot records the request and does not fail the test
+  const pendingOnly = checkToolRequests(manifest, { tool_requests: [{ tool: "send_email" }] });
+  assert.deepEqual(pendingOnly.denied, []);
+  assert.match(pendingOnly.pending[0].reason, /integration/);
 });
 
 test("a test can check the tools the agent asked for, only on a profile with an approved list, and only naming a tool on it", () => {
