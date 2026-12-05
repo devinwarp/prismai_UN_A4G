@@ -90,3 +90,22 @@ test("the route leaves the failure review's tests out of tuning and gives the tu
   const added = tuner.slice(tuner.indexOf("export function mustKeepPassing"), tuner.indexOf("// ---- what the tuner is shown") > 0 ? tuner.indexOf("export function failureDetail") : undefined);
   assert.doesNotMatch(added, /UC\d{2}|Recruitment|Onboarding|Screening Analyst|HR Approving|Coordinator/);
 });
+
+test("when every tuning test passes but held-out tests fail, the failing held-out tests are opened to the tuner and the passing ones stay sealed", () => {
+  const held = split.holdout[0];
+  const results = ids.map((i) => res(i, i !== held));
+  const job = { id: "j", mode: "tune", status: "running", limit: 5, split, caseCount: ids.length, rounds: [{ instructions: "", results }, { instructions: "", results }], retained: { blocks: { general: "", tasks: {} }, results, stall: 0 } } as unknown as SopPilotJob;
+  const out = finishTuneRound(job, cases);
+  assert.equal(out.status, "running", "the run goes on instead of ending with the failure hidden");
+  assert.deepEqual(out.opened, [held]);
+  assert.ok(out.split!.tune.includes(held) && !out.split!.holdout.includes(held));
+  assert.equal(out.split!.holdout.length, split.holdout.length - 1, "the held-out tests that pass are still sealed");
+  assert.equal(failingTuning(results, cases, out.split!).length, 1, "the tuner now sees it");
+  // a failing held-out test the failure review found wrong is not opened; at the round limit nothing is opened
+  const skipped = finishTuneRound({ ...job, skipTuning: [held] } as SopPilotJob, cases);
+  assert.equal(skipped.status, "target_reached");
+  assert.equal(skipped.opened, undefined);
+  const atLimit = finishTuneRound({ ...job, limit: 2 } as SopPilotJob, cases);
+  assert.equal(atLimit.status, "target_reached");
+  assert.match(atLimit.message ?? "", /held-out tests 7 of 8|held-out tests \d+ of \d+/);
+});

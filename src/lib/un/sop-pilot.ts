@@ -124,6 +124,8 @@ export interface SopPilotJob {
   driver?: "server" | "browser";
   /** Tune: the approved tests split into tuning tests (the tuner reads them) and held-out tests (it never does), and the guidance kept so far. Absent on a run made by the first tuner. */
   split?: Split;
+  /** Held-out tests that failed once the tuning tests were all fine: they were moved to the tuning side so the tuner can work on them. The rest stay sealed. */
+  opened?: string[];
   retained?: Retained;
 }
 
