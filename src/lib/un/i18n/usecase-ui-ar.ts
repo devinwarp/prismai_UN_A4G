@@ -20,6 +20,7 @@ export const USECASE_UI_AR: Record<string, string> = {
   "tabs.label": "أقسام حالة الاستخدام",
   "tabs.overview": "نظرة عامة",
   "tabs.setup": "الإعداد",
+  "tabs.tests": "الاختبارات",
   "tabs.pilot": "التجربة",
   "tabs.tuning": "الضبط",
   "tabs.production": "الإنتاج",

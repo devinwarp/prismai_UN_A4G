@@ -12,7 +12,7 @@ interface State {
   profile: string;
   titles: Record<string, string>;
   derived: Task[];
-  state: { pending: { version: number; tasks: Task[]; tools?: ToolSpec[]; source: "derived" | "person"; by: string; note?: string } | null; approved: { version: number; tasks: Task[]; tools?: ToolSpec[]; approver: string; at: string; hash: string } | null; proposals: number };
+  state: { pending: { version: number; tasks: Task[]; tools?: ToolSpec[]; source: "derived" | "person"; by: string; note?: string } | null; approved: { version: number; tasks: Task[]; tools?: ToolSpec[]; approver: string; at: string; hash: string } | null; lastApproved?: { tasks: Task[]; tools?: ToolSpec[] } | null; proposals: number };
   drifted: boolean;
   chain: { ok: boolean };
   you: { ok: true; as: "holder" | "process_owner"; approver: { title: string } } | { ok: false; error: string };
@@ -70,9 +70,10 @@ export default function ContractPanel({ ucId, profile, canEdit, canApprove, froz
       const st = r.j as unknown as State;
       setErr(""); setS(st);
       // the copy a person works on: the proposal waiting, else the approved one, else what the SOP's text gives
-      const working = st.state.pending?.tasks ?? st.state.approved?.tasks ?? st.derived;
+      // after a withdrawal the approval that was withdrawn is the starting point, so its outcomes and tools are not lost
+      const working = st.state.pending?.tasks ?? st.state.approved?.tasks ?? st.state.lastApproved?.tasks ?? st.derived;
       setDraft(working.map(toDraft)); setDirty(false);
-      const tl = (st.state.pending ?? st.state.approved)?.tools;
+      const tl = (st.state.pending ?? st.state.approved ?? st.state.lastApproved)?.tools;
       setAssign(tl !== undefined); setToolRows((tl ?? []).map(toToolRow));
     });
     return () => { live = false; };

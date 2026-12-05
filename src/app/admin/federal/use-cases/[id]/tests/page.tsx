@@ -19,6 +19,7 @@ import { card } from "../../../_components/ui";
 import { CostSection } from "../CostSection";
 import { ToolListNotice } from "../ToolListNotice";
 import { TestgenPanel } from "./TestgenPanel";
+import { RefreshPanel } from "./RefreshPanel";
 import { LibraryPanel } from "../../../_components/LibraryPanel";
 import { ParamsPanel, TestSetEditor } from "./TestSetEditor";
 import { replayGen, testgenModel, verifyGen } from "@/lib/un/testgen";
@@ -65,6 +66,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
       body = (
         <>
           {need.sop && <ToolListNotice useCaseId={id} profile={current.name} markdown={need.sop.skill?.markdown} />}
+          {need.sop && <RefreshPanel key={`refresh-${current.name}`} useCaseId={id} profile={current.name} mayPropose={mayPropose} mayEdit={mayEdit} />}
           {need.sop && <p className="mt-4 max-w-[74ch] text-sm text-ink-soft">Create the test set, then use Testgen for each task below. Accept a normal-output case and an authority case for each task, then approve the set and the verdict parameters before running Pilot.</p>}
           <TestSetEditor
             key={`set-${current.name}`}

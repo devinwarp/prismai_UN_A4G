@@ -6,9 +6,9 @@ import { DIR, tr } from "@/lib/un/i18n/dict";
 import { TABS, tabFor, type TabId } from "@/lib/un/use-case-tabs";
 import { useStoredLang } from "../../_components/JourneyBar";
 
-const EN: Record<TabId, string> = { overview: "Overview", setup: "Setup", pilot: "Pilot", tuning: "Tuning", production: "Production" };
+const EN: Record<TabId, string> = { overview: "Overview", setup: "Setup", tests: "Tests", pilot: "Pilot", tuning: "Tuning", production: "Production" };
 
-/** Five tabs over the use case's existing pages. The active tab follows the route segment; every tab is a plain link. */
+/** Six tabs over the use case's existing pages. The active tab follows the route segment; every tab is a plain link. */
 export default function UseCaseTabs({ base }: { base: string }) {
   const lang = useStoredLang();
   const active = tabFor(useSelectedLayoutSegment());
