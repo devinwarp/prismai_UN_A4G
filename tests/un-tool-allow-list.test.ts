@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { appendContract, approvedContractMap, contractsDrifted, contractsHash, planContracts, replayContracts, type ContractEntry } from "../src/lib/un/output-contract-log.ts";
+import { appendContract, approvedContractMap, contractsDrifted, contractsHash, keepApproved, planContracts, replayContracts, type ContractEntry } from "../src/lib/un/output-contract-log.ts";
 import { checkToolCall, checkToolRequests, DEFAULT_TOOLS, manifestOfSkill } from "../src/lib/un/skill-compile.ts";
 import { runSopCase } from "../src/lib/un/sop-pilot.ts";
 import { skillFromChunks } from "../src/lib/un/sop-kb.ts";
@@ -143,4 +143,54 @@ test("the skill built from a tool list does not depend on the order the database
   const a = skillFromChunks(r.sop_id, "Screening Analyst", chunks, Object.assign(new Map(contracts), { tools: [saved as never] }));
   const b = skillFromChunks(r.sop_id, "Screening Analyst", chunks, Object.assign(new Map(contracts), { tools: [fromJsonb as never] }));
   assert.equal(a.markdown, b.markdown, "the skill, and so its fingerprint, is the same");
+});
+
+test("re-extracting never proposes less than was approved: the outcomes the reader no longer finds and the tool list are kept, and an unchanged proposal is not made again", () => {
+  const approvedTasks = [{ task: "T04", output: "a status and reason", decision: ["meets", "does not meet", "query"] }, { task: "T06", output: "a ranked proposal", decision: null }];
+  const p = planContracts(replayContracts([]), { type: "propose", tasks: approvedTasks, tools: [email], source: "person" }, "u1", ["T04", "T06"]);
+  assert.ok(p.ok);
+  if (!p.ok) return;
+  const e1 = appendContract(null, "proposed", "u1", p.payload, "2026-12-02T00:00:00.000Z");
+  const a = planContracts(replayContracts([e1 as ContractEntry]), { type: "approve", approver: { title: "Job holder", source: "job_title" } }, "u1", ["T04", "T06"]);
+  assert.ok(a.ok);
+  if (!a.ok) return;
+  const state = replayContracts([e1 as ContractEntry, appendContract(e1, "approved", "u1", a.payload, "2026-12-02T00:01:00.000Z") as ContractEntry]);
+  // what the reader derives from the SOP's text now: T04's outcomes are no longer found
+  const derived = [{ task: "T04", output: "a status and reason", decision: null }, { task: "T06", output: "a ranked proposal", decision: null }];
+  assert.equal(contractsDrifted(derived, state), true, "the text no longer gives the approved format, so re-extract would propose one");
+  const kept = keepApproved(derived, state);
+  assert.deepEqual(kept.tasks.find((t) => t.task === "T04")?.decision, ["meets", "does not meet", "query"]);
+  assert.deepEqual(kept.keptOutcomes, ["T04"]);
+  assert.deepEqual(kept.tools?.map((t) => t.name), ["send_email"], "the approved tool allow-list is kept");
+  // the kept proposal is exactly what is approved, so nothing is put in front of a person and nothing is lost
+  const again = planContracts(state, { type: "propose", tasks: kept.tasks, ...(kept.tools ? { tools: kept.tools } : {}), source: "derived" }, "agent", ["T04", "T06"]);
+  assert.equal(again.ok, false);
+  assert.match(String((again as { error: string }).error), /nothing has changed/);
+  // a profile approved without a tool list stays without one
+  assert.equal(keepApproved(derived, replayContracts([])).tools, undefined);
+});
+
+test("a withdrawn approval is the starting point of the next proposal: its outcomes and tool list are kept, so withdrawing does not make a person start again", () => {
+  const tasks = [{ task: "T04", output: "a status", decision: ["meets", "does not meet", "query"] }];
+  const p = planContracts(replayContracts([]), { type: "propose", tasks, tools: [email], source: "person" }, "u1", ["T04"]);
+  assert.ok(p.ok);
+  if (!p.ok) return;
+  const e1 = appendContract(null, "proposed", "u1", p.payload, "2026-12-02T00:00:00.000Z") as ContractEntry;
+  const s1 = replayContracts([e1]);
+  const a = planContracts(s1, { type: "approve", approver: { title: "Job holder", source: "job_title" } }, "u1", ["T04"]);
+  assert.ok(a.ok);
+  if (!a.ok) return;
+  const e2 = appendContract(e1, "approved", "u1", a.payload, "2026-12-02T00:01:00.000Z") as ContractEntry;
+  const w = planContracts(replayContracts([e1, e2]), { type: "withdraw", reason: "the SOP changed" }, "u1", ["T04"]);
+  assert.ok(w.ok);
+  if (!w.ok) return;
+  const e3 = appendContract(e2, "withdrawn", "u1", w.payload, "2026-12-02T00:02:00.000Z") as ContractEntry;
+  const after = replayContracts([e1, e2, e3]);
+  assert.equal(after.approved, null, "nothing is approved after a withdrawal");
+  assert.deepEqual(after.lastApproved?.tools?.map((t) => t.name), ["send_email"]);
+  const kept = keepApproved([{ task: "T04", output: "a status", decision: null }], after);
+  assert.deepEqual(kept.tasks[0].decision, ["meets", "does not meet", "query"]);
+  assert.deepEqual(kept.tools?.map((t) => t.name), ["send_email"]);
+  const p2 = planContracts(after, { type: "propose", tasks, tools: [email], source: "person" }, "u1", ["T04"]);
+  assert.ok(p2.ok, "a new proposal can be made, and a new approval ends the memory of the withdrawn one");
 });

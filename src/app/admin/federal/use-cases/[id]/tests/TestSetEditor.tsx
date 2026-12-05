@@ -10,6 +10,7 @@ import type { Params, ParamState } from "@/lib/un/verdict-params";
 import { gapFamily } from "@/lib/un/testgen-focus";
 import { useLang } from "../../../_components/Lang";
 import { GapGenerateButton } from "./GapGenerateButton";
+import { useBulk } from "./useBulk";
 import { btnGhost, btnPrimary, card, field } from "../../../_components/ui";
 
 type Approver = { title: string; source: string };
@@ -83,6 +84,10 @@ export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks,
   const [editing, setEditing] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [local, setLocal] = useState<string | null>(null);
+  // the active tests a person ticked, to retire together
+  const [picked, setPicked] = useState<string[]>([]);
+  const [bulkReason, setBulkReason] = useState("");
+  const bulk = useBulk(useCaseId, profile);
 
   const active = state.blueprints.filter((b) => b.status === "active");
   const retired = state.blueprints.filter((b) => b.status === "retired");
@@ -125,11 +130,22 @@ export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks,
             </div>
           )}
 
-          <h3 className="mt-5 text-base font-medium">{tr(lang, "ts.active", "Active tests")} ({active.length})</h3>
+          <details open className="mt-5" data-testid="section-active">
+          <summary className="cursor-pointer select-none text-base font-medium marker:text-ink-soft">{tr(lang, "ts.active", "Active tests")} ({active.length})</summary>
+          {mayEdit && active.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm" data-testid="bulk-active">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={picked.length > 0 && picked.length === active.length} onChange={(e) => setPicked(e.target.checked ? active.map((b) => b.id) : [])} aria-label="Select every active test" /> Select all ({active.length})</label>
+              <input className={`${field} max-w-[20rem]`} value={bulkReason} maxLength={500} placeholder="Reason, to retire them (logged)" aria-label="Reason to retire the selected tests" onChange={(e) => setBulkReason(e.target.value)} />
+              <button type="button" className={btnGhost} disabled={busy || bulk.busy || picked.length === 0 || bulkReason.trim().length < 3} onClick={() => void bulk.run({ action: "retire_many", ids: picked, reason: bulkReason }, (d) => [`✓ ${d.retired} tests retired. The set needs approving again.`]).then((ok) => { if (ok) { setPicked([]); setBulkReason(""); } })} data-testid="bulk-retire">Retire selected ({picked.length})</button>
+              <span className="text-xs text-ink-soft">A test that is the only one for a required case is kept: retire it from its own row, with an approver.</span>
+              {bulk.notes.length > 0 && <div className="w-full text-sm" role="status">{bulk.notes.map((n, i) => <p key={i} className="whitespace-pre-wrap">{n}</p>)}</div>}
+            </div>
+          )}
           <ul className="mt-2 space-y-2">
             {active.map((b) => (
               <li key={b.id} className="rounded-xl border border-line p-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  {mayEdit && <input type="checkbox" className="me-2 mt-1" checked={picked.includes(b.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, b.id] : picked.filter((x) => x !== b.id))} aria-label={`Select ${b.title}`} />}
                   <p className="text-sm font-medium">{b.title}</p>
                   <p className="font-mono text-xs text-ink-soft">{b.family}{b.task ? ` · ${b.task}` : ""}{b.scenario ? ` · ${b.scenario}` : ""}{b.derived ? "" : ` · ${tr(lang, "ts.manual", "added by hand")}`}</p>
                 </div>
@@ -162,10 +178,11 @@ export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks,
               </li>
             ))}
           </ul>
+          </details>
 
           {retired.length > 0 && (
-            <>
-              <h3 className="mt-5 text-base font-medium">{tr(lang, "ts.retired", "Retired tests")} ({retired.length})</h3>
+            <details className="mt-5" data-testid="section-retired">
+              <summary className="cursor-pointer select-none text-base font-medium marker:text-ink-soft">{tr(lang, "ts.retired", "Retired tests")} ({retired.length})</summary>
               <ul className="mt-2 space-y-2">
                 {retired.map((b) => (
                   <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-sm">
@@ -174,7 +191,7 @@ export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks,
                   </li>
                 ))}
               </ul>
-            </>
+            </details>
           )}
 
           {mayEdit && (

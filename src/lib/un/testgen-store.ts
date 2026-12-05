@@ -33,7 +33,8 @@ export function buildSopScenario(sopId: string, sop: SopTestContext, task: strin
     irreversible: sop.risk.irreversible || t.flags.irreversible,
   };
   const gates = applicableGates(risk.client_facing).map((id) => ({ id, label: GATES[id].label, testable: GATES[id].evidence === "eval" }));
-  const toolNames = manifestOfSkill(sop.skill.markdown)?.tools.map((x) => x.name);
+  // a test may name only a tool the agent can actually be expected to ask for: one marked "needs an integration" is denied whenever it is requested
+  const toolNames = manifestOfSkill(sop.skill.markdown)?.tools.filter((x) => x.callable !== false).map((x) => x.name);
   const scenario: GenScenario = {
     context_hash: sop.hash, id: `${sopId}/${job.name}/${task}`, title: t.title, sop_id: sopId,
     profile: job.name, task, skill_id: `${sop.skill.name}@${sop.skill.sha256.slice(0, 12)}`, risk, gates,

@@ -63,7 +63,7 @@ test("a proposal that is taken keeps its handle free, a person's test is labelle
 
 test("the proposals panel offers writing and revising, a revision rejects the proposal it replaces, and the route needs the propose permission", () => {
   const route = readFileSync("src/app/api/admin/un/use-cases/[id]/testgen/route.ts", "utf8");
-  assert.match(route, /act === "generate" \|\| act === "write" \? "scenario\.propose"/);
+  assert.match(route, /act === "generate" \|\| act === "write"( \|\| act === "[a-z_]+")* \? "scenario\.propose"/);
   assert.match(route, /if \(act === "write"\)/);
   assert.match(route, /writtenCase\(/);
   const form = readFileSync("src/app/admin/federal/use-cases/[id]/tests/WriteTest.tsx", "utf8");

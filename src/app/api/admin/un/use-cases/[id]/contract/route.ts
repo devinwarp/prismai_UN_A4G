@@ -7,7 +7,7 @@ import { loadPeople } from "@/lib/un/roles-store";
 import { isUuid } from "@/lib/un/model";
 import type { OutputContract } from "@/lib/un/output-contract";
 import { validateTools } from "@/lib/un/tool-list";
-import { appendContract, approvedContractMap, CONTRACT_AGENT, contractSigner, contractsDrifted, contractsHash, planContracts, replayContracts, validateContracts, verifyContracts, type ContractAction, type ContractEntry, type ContractState } from "@/lib/un/output-contract-log";
+import { appendContract, approvedContractMap, keepApproved, CONTRACT_AGENT, contractSigner, contractsDrifted, contractsHash, planContracts, replayContracts, validateContracts, verifyContracts, type ContractAction, type ContractEntry, type ContractState } from "@/lib/un/output-contract-log";
 import { appendContractLog, loadContractLog } from "@/lib/un/output-contract-store";
 import { loadAttachedSop, loadProfileRows } from "@/lib/un/profiles-store";
 import { loadUseCase } from "@/lib/un/sijil-store";
@@ -135,7 +135,10 @@ export async function POST(request: Request, { params }: Ctx) {
     // a contract for a person to check: the one the SOP's text gives, unless one is waiting or the approved one still matches it
     let proposed = false;
     if (!state.pending && (!state.approved || contractsDrifted(p.derived, state))) {
-      const plan = planContracts(state, { type: "propose", tasks: p.derived, source: "derived", note: state.approved ? "The SOP's text now gives a different output for at least one task." : undefined }, CONTRACT_AGENT.id, p.taskIds);
+      // never with less than was approved: the outcomes the reader no longer finds, and the tool allow-list, are kept in the proposal
+      const kept = keepApproved(p.derived, state);
+      const note = state.approved ? `The SOP's text now gives a different output for at least one task.${kept.keptOutcomes.length ? ` The approved outcomes of ${kept.keptOutcomes.join(", ")} are kept: the text no longer lists them in a form the reader finds.` : ""}${kept.tools !== undefined ? " The approved tool allow-list is kept." : ""}` : undefined;
+      const plan = planContracts(state, { type: "propose", tasks: kept.tasks, ...(kept.tools !== undefined ? { tools: kept.tools } : {}), source: "derived", note }, CONTRACT_AGENT.id, p.taskIds);
       if (plan.ok) { const w = await append(plan.kind, CONTRACT_AGENT.email, plan.payload); if (w.err) return fail(w.err); proposed = true; state = replayContracts(log); }
     }
     const sk = await rebuild(state, "reextracted");

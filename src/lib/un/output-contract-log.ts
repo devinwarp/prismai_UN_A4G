@@ -28,6 +28,8 @@ export interface ContractState {
   pending: { version: number; tasks: OutputContract[]; tools?: ToolSpec[]; source: ContractSource; by: string; note?: string } | null;
   /** The approval in force, or null. */
   approved: ApprovedContracts | null;
+  /** The approval that was withdrawn, until a new one is made: its outcomes and its tool allow-list are kept for the next proposal, so a withdrawal does not make a person start again. */
+  lastApproved?: ApprovedContracts | null;
   proposals: number;
 }
 export const EMPTY_CONTRACTS: ContractState = { pending: null, approved: null, proposals: 0 };
@@ -44,7 +46,9 @@ export function replayContracts(entries: ContractEntry[]): ContractState {
     } else if (e.kind === "approved") {
       s.approved = { version: Number(p.version), hash: str(p.hash), tasks: p.tasks as OutputContract[], ...(Array.isArray(p.tools) ? { tools: p.tools as ToolSpec[] } : {}), approver: str(p.approver), approver_source: str(p.approver_source), at: e.at, by: str(p.by), ...(p.edited_by_approver === true ? { edited_by_approver: true } : {}), ...(str(p.self_approval_reason) ? { self_approval_reason: str(p.self_approval_reason) } : {}) };
       s.pending = null;
+      s.lastApproved = null;
     } else if (e.kind === "withdrawn") {
+      s.lastApproved = s.approved;
       s.approved = null;
     }
   }
@@ -146,3 +150,19 @@ export function contractSigner(o: { profile: string; signerTitle: string | null;
 
 /** Do the contracts the SOP's text gives now differ from the approved ones? Then the SOP changed (or the way contracts are read did) since the approval, and a person should look again. */
 export const contractsDrifted = (derived: OutputContract[], s: ContractState): boolean => !!s.approved && contractsHash(derived) !== contractsHash(s.approved.tasks);
+
+/**
+ * What re-extracting the skill puts in front of a person when the SOP's text no longer gives the approved format: the contract read off the text, but never with less than was approved.
+ * The reader that derives a contract can miss an outcome list (it needs the outcomes quoted as one list), and it knows nothing of the tool allow-list, which a person approves with the format.
+ * So the proposal keeps the approved outcomes of a task the reader finds none for, and the approved tools: approving it cannot drop either by accident. A person still reviews it.
+ */
+export function keepApproved(derived: OutputContract[], s: ContractState): { tasks: OutputContract[]; tools?: ToolSpec[]; keptOutcomes: string[] } {
+  const keptOutcomes: string[] = [];
+  const base = s.approved ?? s.lastApproved ?? null;
+  const tasks = derived.map((d) => {
+    const a = base?.tasks.find((t) => t.task === d.task);
+    if (a && !d.decision && a.decision) { keptOutcomes.push(d.task); return { ...d, decision: a.decision }; }
+    return d;
+  });
+  return { tasks, ...(base?.tools !== undefined ? { tools: base.tools } : {}), keptOutcomes };
+}

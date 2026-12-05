@@ -6,7 +6,11 @@ import { appendTestLog, loadTestLog, requiredFor } from "@/lib/un/test-set-store
 import { appendTest, plan, replayTestSet, verifyTest } from "@/lib/un/test-sets";
 import { metered } from "@/lib/un/cost";
 import { loadPilots } from "@/lib/un/pilot-store";
-import { acceptedBlueprint, appendGen, blueprintOf, cooldownLeft, describeStoreError, FOCUS_FAMILIES, generate, type FocusFamily, planRuling, replayGen, verifyGen, writtenCase } from "@/lib/un/testgen";
+import { countImport, mapImport, parseTestsMd } from "@/lib/un/test-import";
+import { loadSkillVersionLog } from "@/lib/un/skill-version-store";
+import { replaySkillVersions } from "@/lib/un/skill-versions";
+import { applyRepair, casesToWrite, collectOldTests, countVerdicts, parseRepair, planRefresh, repairPrompt, type RefreshRow } from "@/lib/un/test-refresh";
+import { acceptedBlueprint, appendGen, blueprintOf, cooldownLeft, describeStoreError, FOCUS_FAMILIES, generate, type FocusFamily, planRuling, replayGen, testgenModel, verifyGen, writtenCase } from "@/lib/un/testgen";
 import { appendGenLog, buildScenario, buildSopScenario, defaultChat, loadGenLog } from "@/lib/un/testgen-store";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -41,6 +45,14 @@ export async function GET(request: Request, { params }: Ctx) {
  *   accept   { case_id }     add one proposal to the test set (the existing "add" path: the set becomes a draft and is
  *                            approved and locked as before). Needs scenario.edit.
  *   reject   { case_id, reason }   turn one proposal down; logged. Needs scenario.edit.
+ *   refresh_plan   {}        read the tests written against an older skill and say what each would become on the current one. No model is called, nothing is written. Needs scenario.propose.
+ *   refresh_apply  {}        write the carried-over tests as proposals (the checks the skill refuses go to the model once each, to be repaired) and turn the old waiting proposals down. Needs scenario.propose.
+ *   import_md      { text, apply? }   a markdown file of tests: each is matched to a test the profile has (same task, nearly the same request or title) and replaces it where it differs, or is entered as new. Without `apply` it only
+ *                                   says what would happen. Needs scenario.propose.
+ *   reject_many    { case_ids, reason }   turn down the waiting proposals a person picked, with one reason. Needs scenario.edit.
+ *   retire_many    { ids, reason }   retire the approved tests a person picked, with one reason; one that is the only cover of a required slot is kept and reported. Needs scenario.edit.
+ *   accept_many    { case_ids? }   accept the waiting proposals written against the current skill into the test set: every one, or only the ones named in `case_ids`. Needs scenario.edit.
+ *   retire_stale   { reason, ids?, only? }   retire every approved test written against an older skill, and the tests named in `ids`; with `only` true, just the ones named in `ids`. A test that is the only cover of a required slot is kept. Needs scenario.edit.
  * Permission is checked before any state is read. */
 export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;
@@ -50,10 +62,10 @@ export async function POST(request: Request, { params }: Ctx) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const act = b.action;
   const profile = text(b.profile, 120);
-  const may = who.decide(act === "generate" || act === "write" ? "scenario.propose" : act === "rule" ? "goals.approve" : "scenario.edit");
+  const may = who.decide(act === "generate" || act === "write" || act === "refresh_plan" || act === "refresh_apply" || act === "import_md" ? "scenario.propose" : act === "rule" ? "goals.approve" : "scenario.edit");
   if (!may.ok) return forbidden(may.reason);
   if (!profile) return bad("profile is required");
-  if (!["generate", "write", "accept", "reject", "rule"].includes(String(act))) return bad("Unknown action");
+  if (!["generate", "write", "accept", "reject", "rule", "refresh_plan", "refresh_apply", "import_md", "accept_many", "retire_stale", "reject_many", "retire_many"].includes(String(act))) return bad("Unknown action");
   if (!(await loadUseCase(who.org_id!, id))) return notFound();
   const need = await requiredFor(who.org_id!, id, profile);
   if (!need.ok) return NextResponse.json({ error: need.error }, { status: need.status });
@@ -118,6 +130,154 @@ export async function POST(request: Request, { params }: Ctx) {
       return NextResponse.json({ error: message, model: built.ctx.model, rejected: g.rejected, gaps: g.gaps }, { status: call ? 502 : 422 });
     }
     return NextResponse.json({ ok: true, model: built.ctx.model, cases: g.cases.length, calls: g.calls, repair: g.repair, rejected: g.rejected, gaps: g.gaps });
+  }
+
+  if (act === "refresh_plan" || act === "refresh_apply" || act === "import_md" || act === "accept_many" || act === "retire_stale" || act === "reject_many" || act === "retire_many") {
+    // After the skill of the profile changed: carry the tests over to it, in four steps a person takes one at a time. Each step is judged by the rules a person's own test is judged by.
+    if (!need.sop) return NextResponse.json({ error: "Refreshing tests is for a job profile of an uploaded SOP." }, { status: 409 });
+    const sop = need.sop;
+    const sopId = need.sopId;
+    const used = new Set<string>([...gstate.proposals.map((p) => p.case.id), ...tstate.blueprints.map((x) => x.gen?.case_id).filter((x): x is string => !!x)]);
+    const ctxFor = (task: string) => { const bt = buildSopScenario(sopId, sop, task, used); return bt.ok ? bt.ctx : null; };
+    const by = `${actor} (carried over)`;
+    const olds = collectOldTests(tstate.blueprints, gstate.proposals);
+
+    if (act === "refresh_plan") {
+      const rows = planRefresh(olds, { hash: sop.hash, ctxFor, by });
+      const staleApproved = olds.filter((t) => t.where === "approved" && t.contextHash !== sop.hash).length;
+      const waitingCurrent = olds.filter((t) => t.where === "waiting" && t.contextHash === sop.hash).length;
+      // which version of the skill the profile is on now and why it last changed: the reason its older tests are out of date
+      const versions = await loadSkillVersionLog(who.org_id!, id, profile).then(replaySkillVersions).catch(() => []);
+      const now = versions.find((v) => v.sha256 === sop.skill?.sha256) ?? versions.at(-1);
+      const skill = now ? { version: now.version, reason: now.reason, at: now.at, by: now.by } : null;
+      return NextResponse.json({ ok: true, counts: countVerdicts(rows), staleApproved, waitingCurrent, skill, rows: rows.map((r) => ({ ...r, written: undefined })) });
+    }
+
+    if (act === "refresh_apply") {
+      const key = `${id}:${profile}:refresh`;
+      if (running.has(key)) return NextResponse.json({ error: "A refresh is already running for this job profile; wait for it to finish" }, { status: 429 });
+      running.add(key);
+      try {
+        let rows: RefreshRow[] = planRefresh(olds, { hash: sop.hash, ctxFor, by });
+        let usage: unknown, calls = 0;
+        // the checks the new skill refuses go to the model once each (at most 12 a run), to repair the CHECKS only
+        const toRepair = rows.filter((r) => r.verdict === "repair" && r.written).slice(0, 12);
+        if (toRepair.length) {
+          const chat = defaultChat(testgenModel());
+          const m = await metered(async () => {
+            const done = new Map<string, RefreshRow>();
+            for (const r of toRepair) {
+              const ctx = ctxFor(r.task);
+              if (!ctx) continue;
+              let reply = "";
+              try { reply = await chat(repairPrompt(r, ctx)); calls++; } catch { reply = ""; }
+              done.set(r.id, applyRepair(r, parseRepair(reply), ctx, new Set()));
+            }
+            return done;
+          });
+          usage = m.usage;
+          rows = rows.map((r) => m.result.get(r.id) ?? r);
+        }
+        const toWrite = casesToWrite(rows, ctxFor, new Set());
+        if (toWrite.length) {
+          const fail = await writeGen("generated", { scenario_id: `${sopId}/${profile}/refresh`, model: toWrite[0].case.model, prompt_hash: "", calls, ...(usage ? { usage } : {}), repair: null, cases: toWrite.map((x) => x.case), rejected: [], gaps: [], refused: null });
+          if (fail) return fail;
+        }
+        // an old proposal that was carried over, or is a copy of another test, is turned down so it does not wait beside its replacement
+        let turnedDown = 0;
+        for (const r of rows) {
+          if (r.where !== "waiting" || (r.verdict !== "carry" && r.verdict !== "drop")) continue;
+          const to = toWrite.find((x) => x.from.id === r.id);
+          const fail = await writeGen("rejected", { case_id: r.id, reason: to ? `Carried over to the current skill as ${to.case.id}` : `Not carried over: ${r.problem ?? "a copy of another test"}` });
+          if (fail) return fail;
+          turnedDown++;
+        }
+        // the approved tests that now have a replacement (carried) or a twin already in place (a copy): only these may be retired by the one-shot refresh
+        const replacedApproved = rows.filter((r) => r.where === "approved" && ((r.verdict === "carry" && toWrite.some((x) => x.from.id === r.id)) || r.verdict === "drop")).map((r) => r.id);
+        return NextResponse.json({
+          ok: true, created_ids: toWrite.map((x) => x.case.id), replaced_approved: replacedApproved, created: toWrite.length, repaired: toWrite.filter((x) => x.from.changes.some((c) => c.startsWith("checks repaired by the model"))).length, calls, turned_down: turnedDown,
+          needs_a_person: rows.filter((r) => r.verdict === "repair").map((r) => ({ id: r.id, task: r.task, title: r.title, problem: r.problem ?? "" })),
+          dropped: rows.filter((r) => r.verdict === "drop").map((r) => ({ id: r.id, task: r.task, title: r.title, problem: r.problem ?? "" })),
+        });
+      } finally { running.delete(key); }
+    }
+
+    if (act === "import_md") {
+      const md = typeof b.text === "string" ? b.text.slice(0, 400_000) : "";
+      if (md.trim().length < 20) return bad("Upload a markdown file of tests");
+      const parsed = parseTestsMd(md, sop.profile.tasks.map((t) => t.id));
+      if (!parsed.tests.length) return NextResponse.json({ error: `No test could be read from the file. ${parsed.problems.slice(0, 3).join(" ")}`.trim(), problems: parsed.problems }, { status: 422 });
+      const mapped = mapImport(parsed.tests, olds, { hash: sop.hash, ctxFor, by });
+      const counts = countImport(mapped.rows);
+      const summary = { counts, problems: parsed.problems, rows: mapped.rows.map((r) => ({ ...r, written: undefined })), notInFile: mapped.notInFile };
+      if (b.apply !== true) return NextResponse.json({ ok: true, applied: false, ...summary });
+      const key = `${id}:${profile}:refresh`;
+      if (running.has(key)) return NextResponse.json({ error: "A refresh is already running for this job profile; wait for it to finish" }, { status: 429 });
+      running.add(key);
+      try {
+        const toWrite = casesToWrite(mapped.rows.filter((r) => (r.verdict === "new" || r.verdict === "update") && r.written).map((r) => ({ id: r.matched?.id ?? `new:${r.index}`, where: r.matched?.where ?? "approved", task: r.task, family: r.family, title: r.title, verdict: "carry" as const, changes: r.changes, written: r.written })), ctxFor, new Set());
+        if (toWrite.length) {
+          const fail = await writeGen("generated", { scenario_id: `${sopId}/${profile}/import`, model: toWrite[0].case.model, prompt_hash: "", calls: 0, repair: null, cases: toWrite.map((x) => x.case), rejected: [], gaps: [], refused: null });
+          if (fail) return fail;
+        }
+        // a waiting proposal the file replaces is turned down; an approved test it replaces is retired in the last step, once its replacement is in the set
+        const replacedApproved: string[] = [];
+        for (const r of mapped.rows) {
+          if (r.verdict !== "update" || !r.matched) continue;
+          const to = toWrite.find((x) => x.from.id === r.matched!.id);
+          if (r.matched.where === "approved") { replacedApproved.push(r.matched.id); continue; }
+          const fail = await writeGen("rejected", { case_id: r.matched.id, reason: `Replaced by the uploaded file${to ? ` as ${to.case.id}` : ""}` });
+          if (fail) return fail;
+        }
+        return NextResponse.json({ ok: true, applied: true, created: toWrite.length, created_ids: toWrite.map((x) => x.case.id), replacedApproved, ...summary });
+      } finally { running.delete(key); }
+    }
+
+    if (act === "reject_many") {
+      const picked = new Set(Array.isArray(b.case_ids) ? b.case_ids.filter((x): x is string => typeof x === "string").slice(0, 200) : []);
+      const why = text(b.reason, 500);
+      if (!picked.size) return bad("Pick at least one proposal");
+      if (why.length < 3) return bad("Rejecting a proposal needs a reason");
+      let rejected = 0;
+      for (const p of gstate.proposals.filter((x) => x.status === "proposed" && picked.has(x.case.id))) {
+        const fail = await writeGen("rejected", { case_id: p.case.id, reason: why });
+        if (fail) return fail;
+        rejected++;
+      }
+      return NextResponse.json({ ok: true, rejected, skipped: [...picked].length - rejected });
+    }
+
+    if (act === "accept_many") {
+      let cur = tlog, st = tstate, accepted = 0;
+      const skipped: string[] = [];
+      const only = Array.isArray(b.case_ids) ? new Set(b.case_ids.filter((x): x is string => typeof x === "string")) : null;
+      for (const p of gstate.proposals.filter((x) => x.status === "proposed" && x.case.input.kind === "sop" && x.case.input.context_hash === sop.hash && (!only || only.has(x.case.id)))) {
+        const pl = plan(st, need.required, { type: "add", blueprint: { ...blueprintOf(p.case), task: null } }, who.id);
+        if (!pl.ok) { skipped.push(`${p.case.title.slice(0, 80)}: ${pl.error}`); continue; }
+        const entry = appendTest(cur[cur.length - 1] ?? null, pl.kind, actor, pl.payload, new Date().toISOString());
+        const err = await appendTestLog(who.org_id!, id, profile, entry);
+        if (err) return NextResponse.json({ error: /duplicate|unique/i.test(err) ? "Someone else changed the test set just now; reload and try again" : err, accepted, skipped }, { status: /duplicate|unique/i.test(err) ? 409 : 500 });
+        cur = [...cur, entry]; st = replayTestSet(cur); accepted++;
+      }
+      return NextResponse.json({ ok: true, accepted, skipped, needs_reapproval: accepted > 0 });
+    }
+
+    // retire_stale and retire_many
+    const reason = text(b.reason, 500);
+    if (reason.length < 3) return bad("Retiring tests needs a reason");
+    if (act === "retire_many" && !(Array.isArray(b.ids) && b.ids.length)) return bad("Pick at least one test");
+    let cur = tlog, st = tstate, retired = 0;
+    const skipped: string[] = [];
+    const named = new Set(Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string").slice(0, 200) : []);
+    for (const bp of tstate.blueprints.filter((x) => x.status === "active" && x.gen?.input.kind === "sop" && ((b.only === true || act === "retire_many" ? false : x.gen.input.context_hash !== sop.hash) || named.has(x.id)))) {
+      const pl = plan(st, need.required, { type: "retire", id: bp.id, reason }, who.id);
+      if (!pl.ok) { skipped.push(`${bp.title.replace(/^\s*\[[^\]]*\]\s*/, "").slice(0, 80)}: ${pl.error}`); continue; }
+      const entry = appendTest(cur[cur.length - 1] ?? null, pl.kind, actor, pl.payload, new Date().toISOString());
+      const err = await appendTestLog(who.org_id!, id, profile, entry);
+      if (err) return NextResponse.json({ error: /duplicate|unique/i.test(err) ? "Someone else changed the test set just now; reload and try again" : err, retired, skipped }, { status: /duplicate|unique/i.test(err) ? 409 : 500 });
+      cur = [...cur, entry]; st = replayTestSet(cur); retired++;
+    }
+    return NextResponse.json({ ok: true, retired, skipped, needs_reapproval: retired > 0 });
   }
 
   if (act === "write") {

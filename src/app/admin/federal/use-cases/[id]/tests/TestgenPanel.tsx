@@ -7,6 +7,7 @@ import type { GenState } from "@/lib/un/testgen";
 import type { FocusFamily, ThinTask } from "@/lib/un/testgen-focus";
 import { useLang } from "../../../_components/Lang";
 import { btnGhost, btnPrimary, card, field } from "../../../_components/ui";
+import { useBulk } from "./useBulk";
 import { WriteTest, type Prefill } from "./WriteTest";
 
 type Chain = { ok: boolean };
@@ -41,6 +42,10 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
     setRejecting(null); setWhy("");
     router.refresh();
   };
+  // the waiting proposals a person ticked, to accept or reject together
+  const [picked, setPicked] = useState<string[]>([]);
+  const [bulkWhy, setBulkWhy] = useState("");
+  const bulk = useBulk(useCaseId, profile);
   const last = state.runs[state.runs.length - 1];
   // What is still to generate: a coverage gap with no proposal of that kind waiting for a decision (generating again would only pile up duplicates).
   const waiting = state.proposals.filter((p) => p.status === "proposed");
@@ -147,12 +152,23 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
         </div>
       )}
 
-      <h3 className="mt-5 text-base font-medium">{tr(lang, "tg.list", "Proposals")} ({state.proposals.length})</h3>
+      <details open={waiting.length > 0} className="mt-5" data-testid="section-proposals">
+      <summary className="cursor-pointer select-none text-base font-medium marker:text-ink-soft">{tr(lang, "tg.list", "Proposals")} ({state.proposals.length}) <span className="text-sm font-normal text-ink-soft">{waiting.length} waiting · {state.proposals.filter((p) => p.status === "accepted").length} in the test set · {state.proposals.filter((p) => p.status === "rejected").length} rejected</span></summary>
       {state.proposals.length === 0 && <p className="mt-2 text-sm text-ink-soft">{tr(lang, "tg.none", "No generated cases yet.")}</p>}
+      {mayEdit && state.proposals.some((p) => p.status === "proposed") && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm" data-testid="bulk-proposals">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={picked.length > 0 && picked.length === waiting.length} onChange={(e) => setPicked(e.target.checked ? waiting.map((p) => p.case.id) : [])} aria-label="Select every waiting proposal" /> Select all waiting ({waiting.length})</label>
+          <button type="button" className={btnPrimary} disabled={busy || bulk.busy || picked.length === 0} onClick={() => void bulk.run({ action: "accept_many", case_ids: picked }, (d) => [`✓ ${d.accepted} proposals accepted into the test set. The set needs approving again.`]).then((ok) => ok && setPicked([]))} data-testid="bulk-accept">Accept selected ({picked.length})</button>
+          <input className={`${field} max-w-[18rem]`} value={bulkWhy} maxLength={500} placeholder="Reason, to reject them" aria-label="Reason to reject the selected proposals" onChange={(e) => setBulkWhy(e.target.value)} />
+          <button type="button" className={btnGhost} disabled={busy || bulk.busy || picked.length === 0 || bulkWhy.trim().length < 3} onClick={() => void bulk.run({ action: "reject_many", case_ids: picked, reason: bulkWhy }, (d) => [`✓ ${d.rejected} proposals rejected.`]).then((ok) => { if (ok) { setPicked([]); setBulkWhy(""); } })} data-testid="bulk-reject">Reject selected ({picked.length})</button>
+          {bulk.notes.length > 0 && <div className="w-full text-sm" role="status">{bulk.notes.map((n, i) => <p key={i} className="whitespace-pre-wrap">{n}</p>)}</div>}
+        </div>
+      )}
       <ul className="mt-2 space-y-3">
         {newestFirst.map(({ case: c, status: st, reject_reason, generated_at }) => (
           <li key={c.id} className="rounded-xl border border-line p-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
+              {st === "proposed" && mayEdit && <input type="checkbox" className="me-2 mt-1" checked={picked.includes(c.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, c.id] : picked.filter((x) => x !== c.id))} aria-label={`Select ${c.title}`} />}
               <p className="text-sm font-medium">{c.title}{c.repaired && <span className="ms-2 rounded border border-line px-1.5 py-0.5 text-xs font-normal">{tr(lang, "tg.repaired", "repaired")}</span>}</p>
               <p className="font-mono text-xs text-ink-soft">{c.id} · {c.family} · {tr(lang, "tg.conf", "confidence")} {c.confidence}</p>
             </div>
@@ -190,6 +206,7 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
           </li>
         ))}
       </ul>
+      </details>
       {mayEdit && state.proposals.some((p) => p.status === "proposed") && <p className="mt-3 text-xs text-ink-soft">{tr(lang, "tg.after", "An approved case joins the test set as a draft. Approve and lock the set above as usual; the approval names the person.")}</p>}
     </section>
   );
