@@ -27,6 +27,9 @@ import { taskRetrievalRequired } from "@/lib/un/sop-test-context";
 import type { Planner } from "@/lib/un/retrieval-plan";
 import { loadAttachment } from "@/lib/un/sop-version-store";
 import { loadTestLog, requiredFor } from "@/lib/un/test-set-store";
+import { triageByTestId } from "@/lib/un/failure-review";
+import { loadGenLog } from "@/lib/un/testgen-store";
+import { replayGen } from "@/lib/un/testgen";
 import { inForce, replayTestSet, verifyTest } from "@/lib/un/test-sets";
 import { coverage } from "@/lib/un/test-derive";
 import { loadParamLog } from "@/lib/un/verdict-param-store";
@@ -60,7 +63,14 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function delivery(scope: PilotScope, job: SopPilotJob | null, extra: Record<string, unknown> = {}) {
   const dayCalls = await daySpentCalls(scope.orgId, scope.useCaseId).catch(() => null);
   const jobs = await listSopPilots(scope, 3).catch(() => (job ? [job] : []));
-  return NextResponse.json({ job, jobs: job && !jobs.some((j) => j.id === job.id) ? [job, ...jobs] : jobs, limits: job?.limits ?? limitsFromEnv(), dayCalls, ...extra });
+  // what the failure review found about the tests of a finished run (nothing is read while a run is going: the screen polls)
+  const triage = job && job.status !== "running" ? await (async () => {
+    try {
+      const blueprints = replayTestSet(await loadTestLog(scope.orgId, scope.useCaseId, scope.profile)).blueprints;
+      return triageByTestId(blueprints, replayGen(await loadGenLog(scope.orgId, scope.useCaseId, scope.profile), blueprints).proposals);
+    } catch { return {}; }
+  })() : {};
+  return NextResponse.json({ job, jobs: job && !jobs.some((j) => j.id === job.id) ? [job, ...jobs] : jobs, limits: job?.limits ?? limitsFromEnv(), dayCalls, triage, ...extra });
 }
 
 async function approved(scope: PilotScope) {

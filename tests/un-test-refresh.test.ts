@@ -172,7 +172,7 @@ test("the Tests page offers the refresh as buttons and an upload, and the route 
   assert.match(readFileSync("src/app/admin/federal/use-cases/[id]/tests/page.tsx", "utf8"), /<RefreshPanel /);
   const route = readFileSync("src/app/api/admin/un/use-cases/[id]/testgen/route.ts", "utf8");
   for (const a of ["refresh_plan", "refresh_apply", "import_md", "accept_many", "retire_stale"]) assert.ok(route.includes(`"${a}"`), a);
-  assert.match(route, /act === "refresh_plan" \|\| act === "refresh_apply" \|\| act === "import_md" \|\| act === "review_apply" \? "scenario\.propose"/, "making proposals needs the propose permission");
+  assert.match(route, /act === "refresh_plan" \|\| act === "refresh_apply" \|\| act === "import_md" \|\| act === "review_apply" \|\| act === "triage_failures" \? "scenario\.propose"/, "making proposals needs the propose permission");
   assert.doesNotMatch(route, /type: "approve"/, "nothing here approves the test set");
 });
 

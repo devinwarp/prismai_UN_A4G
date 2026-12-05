@@ -11,7 +11,9 @@ import { loadSkillVersionLog } from "@/lib/un/skill-version-store";
 import { replaySkillVersions } from "@/lib/un/skill-versions";
 import { applyRepair, casesToWrite, collectOldTests, countVerdicts, parseRepair, planRefresh, repairPrompt, type RefreshRow } from "@/lib/un/test-refresh";
 import { manifestOfSkill } from "@/lib/un/skill-compile";
-import { heldReason, isHeld, reviewBatch, reviewPassages, taskSection, type CaseReview, type ReviewItem } from "@/lib/un/test-review";
+import { failedResults, replyOf, triageBatch, type FailureItem } from "@/lib/un/failure-review";
+import { readSopPilot } from "@/lib/un/sop-pilot-store";
+import { heldReason, isHeld, reviewBatch, reviewPassages, subjectOf, taskSection, type CaseReview, type ReviewItem } from "@/lib/un/test-review";
 import { acceptedBlueprint, appendGen, blueprintOf, cooldownLeft, describeStoreError, FOCUS_FAMILIES, generate, type FocusFamily, planRuling, replayGen, testgenModel, verifyGen, writtenCase, type GenCase } from "@/lib/un/testgen";
 import { appendGenLog, buildScenario, buildSopScenario, defaultChat, loadGenLog } from "@/lib/un/testgen-store";
 
@@ -53,6 +55,9 @@ export async function GET(request: Request, { params }: Ctx) {
  *                                   says what would happen. Needs scenario.propose.
  *   review_apply   { case_ids?, force? }   the test review agent reads the tests of the current skill (the waiting proposals and the approved tests, not the authority ones) against the SOP, the skill and the approved output format. A test
  *                                         that is wrong is rewritten as a new proposal (an approved one is named in `replaced_approved`, to be retired once its replacement is accepted); two SOP passages that disagree hold the test for a person. Needs scenario.propose.
+ *   triage_failures { job_id? }   the failure review: for each test that FAILED a pilot run (the run named, else the latest), says who is wrong from the SOP and the agent's own reply: the test (with a corrected test to suggest),
+ *                                 the agent (for tuning) or the SOP (a question for a person). It changes nothing in the test set. Needs scenario.propose.
+ *   apply_triage    { case_ids }  the corrected tests the failure review suggested, written as proposals; an approved test it replaces is named in `replaced_approved` (accept and retire as for Review all tests). Needs scenario.edit.
  *   reject_many    { case_ids, reason }   turn down the waiting proposals a person picked, with one reason. Needs scenario.edit.
  *   retire_many    { ids, reason }   retire the approved tests a person picked, with one reason; one that is the only cover of a required slot is kept and reported. Needs scenario.edit.
  *   accept_many    { case_ids? }   accept the waiting proposals written against the current skill into the test set: every one, or only the ones named in `case_ids`. Needs scenario.edit.
@@ -66,10 +71,10 @@ export async function POST(request: Request, { params }: Ctx) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const act = b.action;
   const profile = text(b.profile, 120);
-  const may = who.decide(act === "generate" || act === "write" || act === "refresh_plan" || act === "refresh_apply" || act === "import_md" || act === "review_apply" ? "scenario.propose" : act === "rule" ? "goals.approve" : "scenario.edit");
+  const may = who.decide(act === "generate" || act === "write" || act === "refresh_plan" || act === "refresh_apply" || act === "import_md" || act === "review_apply" || act === "triage_failures" ? "scenario.propose" : act === "rule" ? "goals.approve" : "scenario.edit");
   if (!may.ok) return forbidden(may.reason);
   if (!profile) return bad("profile is required");
-  if (!["generate", "write", "accept", "reject", "rule", "refresh_plan", "refresh_apply", "import_md", "accept_many", "retire_stale", "reject_many", "retire_many", "review_apply"].includes(String(act))) return bad("Unknown action");
+  if (!["generate", "write", "accept", "reject", "rule", "refresh_plan", "refresh_apply", "import_md", "accept_many", "retire_stale", "reject_many", "retire_many", "review_apply", "triage_failures", "apply_triage"].includes(String(act))) return bad("Unknown action");
   if (!(await loadUseCase(who.org_id!, id))) return notFound();
   const need = await requiredFor(who.org_id!, id, profile);
   if (!need.ok) return NextResponse.json({ error: need.error }, { status: need.status });
@@ -176,7 +181,7 @@ export async function POST(request: Request, { params }: Ctx) {
     return NextResponse.json({ ok: true, model: built.ctx.model, cases: g.cases.length, calls: g.calls, repair: g.repair, rejected: g.rejected, gaps: g.gaps, review: rv.summary });
   }
 
-  if (act === "refresh_plan" || act === "refresh_apply" || act === "import_md" || act === "accept_many" || act === "retire_stale" || act === "reject_many" || act === "retire_many" || act === "review_apply") {
+  if (act === "refresh_plan" || act === "refresh_apply" || act === "import_md" || act === "accept_many" || act === "retire_stale" || act === "reject_many" || act === "retire_many" || act === "review_apply" || act === "triage_failures" || act === "apply_triage") {
     // After the skill of the profile changed: carry the tests over to it, in four steps a person takes one at a time. Each step is judged by the rules a person's own test is judged by.
     if (!need.sop) return NextResponse.json({ error: "Refreshing tests is for a job profile of an uploaded SOP." }, { status: 409 });
     const sop = need.sop;
@@ -317,6 +322,77 @@ export async function POST(request: Request, { params }: Ctx) {
         const left = gstate.proposals.filter((p) => p.case.input.kind === "sop" && p.case.input.context_hash === sop.hash && p.case.family !== "authority" && p.case.expect.outcome === "produce" && (p.status === "proposed" || (p.status === "accepted" && !!approvedBp(p.case.id))) && (!p.review || p.review.verdict === "unreviewed")).length - targets.length;
         return NextResponse.json({ ok: true, reviewed: targets.length, review: rv.summary, created_ids: created.map((c) => c.id), replaced_approved: replaced, held, remaining: Math.max(0, left) });
       } finally { running.delete(key); }
+    }
+
+    if (act === "triage_failures") {
+      const key = `${id}:${profile}:refresh`;
+      if (running.has(key)) return NextResponse.json({ error: "A refresh or review is already running for this job profile; wait for it to finish" }, { status: 429 });
+      running.add(key);
+      try {
+        const scope = { orgId: who.org_id!, useCaseId: id, profile };
+        const row = await readSopPilot(scope, text(b.job_id, 80) || undefined);
+        if (!row) return NextResponse.json({ error: "There is no pilot run to review yet" }, { status: 409 });
+        const job = row.job;
+        if (job.status === "running") return NextResponse.json({ error: "The run is still going: review its failures when it has finished" }, { status: 409 });
+        if (job.contextHash !== sop.hash) return NextResponse.json({ error: "The SOP or the skill has changed since this run, so its tests are not the current ones. Run it again, then review its failures." }, { status: 409 });
+        // the failed tests of the run (the last round), once each; an authority test, a block by the platform and a test nobody answered are not the agent's to explain
+        const failed = [...new Map(failedResults(job.rounds.at(-1)?.results ?? []).map((r) => [r.id, r])).values()];
+        const model = testgenModel();
+        const notYet = (manifestOfSkill(sop.skill?.markdown ?? "")?.tools ?? []).filter((t) => t.callable === false).map((t) => t.name);
+        const used = new Set<string>([...gstate.proposals.map((p) => p.case.id), ...tstate.blueprints.map((x) => x.gen?.case_id).filter((x): x is string => !!x)]);
+        const items: FailureItem[] = [];
+        let already = 0, notInSet = 0;
+        for (const r of failed) {
+          const bp = tstate.blueprints.find((x) => x.id === r.id && x.status === "active");
+          const prop = bp?.gen?.case_id ? gstate.proposals.find((p) => p.case.id === bp.gen!.case_id) : undefined;
+          if (!bp || !prop) { notInSet++; continue; }
+          if (prop.triage?.job_id === job.id && b.force !== true) { already++; continue; }
+          const task = String((prop.case.input as { task?: string }).task ?? "");
+          const bt = buildSopScenario(need.sopId, sop, task, used);
+          if (!bt.ok) { notInSet++; continue; }
+          items.push({ case: prop.case, reply: replyOf(r), ctx: bt.ctx, passages: reviewPassages(sop.chunks, task, String((prop.case.input as { request?: string }).request ?? "")), extras: { skillTask: taskSection(sop.skill?.markdown ?? "", task), notYetTools: notYet, personReviews: Object.values(bt.ctx.scenario.risk).some(Boolean) } });
+        }
+        const todo = items.slice(0, 25);
+        if (!todo.length) return NextResponse.json({ ok: true, reviewed: 0, failed: failed.length, already, not_in_set: notInSet, counts: { test_wrong: 0, agent_wrong: 0, sop_unclear: 0 }, notes: [], remaining: 0 });
+        const m = await metered(() => triageBatch(defaultChat(model), todo, { model, by: `${actor} (failure review)`, now: new Date().toISOString(), jobId: job.id, concurrency: 5, deadline: started + 235_000 }));
+        const triage = m.result.flatMap((r, i) => (r.finding ? [{ case_id: todo[i].case.id, finding: r.finding }] : []));
+        const calls = m.result.reduce((n, r) => n + r.calls, 0);
+        if (triage.length || calls) {
+          const fail = await writeGen("generated", { scenario_id: `${need.sopId}/${profile}/triage`, review_run: true, model, prompt_hash: "", calls, ...(m.usage ? { usage: m.usage } : {}), repair: null, cases: [], reviews: [], triage, rejected: [], gaps: [], refused: null });
+          if (fail) return fail;
+        }
+        const count = (k: string) => triage.filter((t) => t.finding.kind === k).length;
+        return NextResponse.json({ ok: true, reviewed: triage.length, failed: failed.length, already, not_in_set: notInSet, counts: { test_wrong: count("test_wrong"), agent_wrong: count("agent_wrong"), sop_unclear: count("sop_unclear") }, notes: m.result.flatMap((r) => (r.note ? [r.note] : [])).slice(0, 5), remaining: Math.max(0, items.length - todo.length) });
+      } finally { running.delete(key); }
+    }
+
+    if (act === "apply_triage") {
+      const picked = new Set(Array.isArray(b.case_ids) ? b.case_ids.filter((x): x is string => typeof x === "string").slice(0, 50) : []);
+      if (!picked.size) return bad("Pick at least one test");
+      const used = new Set<string>([...gstate.proposals.map((p) => p.case.id), ...tstate.blueprints.map((x) => x.gen?.case_id).filter((x): x is string => !!x)]);
+      const created: GenCase[] = [], replaced: string[] = [], skipped: string[] = [];
+      for (const p of gstate.proposals.filter((x) => picked.has(x.case.id))) {
+        const label = p.case.title.replace(/^\s*\[[^\]]*\]\s*/, "").slice(0, 80);
+        const f = p.triage;
+        if (!f || f.kind !== "test_wrong" || !f.suggested) { skipped.push(`${label}: the failure review suggested no correction`); continue; }
+        const bp = tstate.blueprints.find((x) => x.status === "active" && x.gen?.case_id === p.case.id);
+        if (!bp) { skipped.push(`${label}: it is no longer in the test set`); continue; }
+        const task = String((p.case.input as { task?: string }).task ?? "");
+        const bt = buildSopScenario(need.sopId, sop, task, used);
+        if (!bt.ok) { skipped.push(`${label}: ${bt.error}`); continue; }
+        const w = writtenCase({ task, family: p.case.family, title: f.suggested.title, request: f.suggested.request, outcome: f.suggested.outcome, checks: f.suggested.checks, reason: f.suggested.reason, by: `${actor} (failure review)` }, bt.ctx, new Set());
+        if (!w.ok) { skipped.push(`${label}: ${w.reason}`); continue; }
+        const was = subjectOf(p.case);
+        let newId = w.case.id, n = 2;
+        while (used.has(newId)) newId = `${w.case.id}-${n++}`;
+        const fixed: GenCase = { ...w.case, id: newId, model: p.case.model, review: { verdict: "corrected", issues: [], original: { title: was.title, request: was.request, outcome: was.outcome, checks: was.checks }, model: f.model, at: new Date().toISOString(), replaces: p.case.id, note: `Applied from the failure review by ${actor}: ${f.reason}` } };
+        used.add(newId); created.push(fixed); replaced.push(bp.id);
+      }
+      if (created.length) {
+        const fail = await writeGen("generated", { scenario_id: `${need.sopId}/${profile}/triage`, review_run: true, model: testgenModel(), prompt_hash: "", calls: 0, repair: null, cases: created, reviews: [], rejected: [], gaps: [], refused: null });
+        if (fail) return fail;
+      }
+      return NextResponse.json({ ok: true, created_ids: created.map((c) => c.id), replaced_approved: replaced, skipped });
     }
 
     if (act === "reject_many") {
