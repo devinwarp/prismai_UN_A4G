@@ -7,6 +7,8 @@ import type { GenState } from "@/lib/un/testgen";
 import type { FocusFamily, ThinTask } from "@/lib/un/testgen-focus";
 import { useLang } from "../../../_components/Lang";
 import { btnGhost, btnPrimary, card, field } from "../../../_components/ui";
+import { isHeld } from "@/lib/un/test-review-types";
+import { ReviewNote } from "./ReviewNote";
 import { useBulk } from "./useBulk";
 import { WriteTest, type Prefill } from "./WriteTest";
 
@@ -165,7 +167,7 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
         </div>
       )}
       <ul className="mt-2 space-y-3">
-        {newestFirst.map(({ case: c, status: st, reject_reason, generated_at }) => (
+        {newestFirst.map(({ case: c, status: st, reject_reason, generated_at, review }) => (
           <li key={c.id} className="rounded-xl border border-line p-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               {st === "proposed" && mayEdit && <input type="checkbox" className="me-2 mt-1" checked={picked.includes(c.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, c.id] : picked.filter((x) => x !== c.id))} aria-label={`Select ${c.title}`} />}
@@ -184,6 +186,7 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
             </ul>
             <p className="mt-1 text-xs text-ink-soft">{tr(lang, "tg.gate", "Gates")}: {c.gates.length ? c.gates.join(", ") : tr(lang, "tg.nogate", "none")} · {tr(lang, "tg.cite", "Citations")}: <span className="font-mono" dir="ltr">{c.citations.join(", ")}</span></p>
             <p className="mt-1 text-xs text-ink-soft">{tr(lang, "tg.why", "Why")}: {c.rationale}</p>
+            <ReviewNote review={review} />
             <p className="mt-1 text-xs font-medium" role="status">{status(st)}{st === "rejected" && reject_reason ? `: ${reject_reason}` : ""}</p>
             {(st === "proposed" || st === "accepted") && mayEdit && (
               <div className="mt-2">
@@ -196,7 +199,8 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
                   </>
                 ) : (
                   <div className="flex gap-2">
-                    {st === "proposed" && <button type="button" className={btnPrimary} disabled={busy} onClick={() => send({ action: "accept", case_id: c.id })}>{tr(lang, "tg.approve", "Approve into the test set")}</button>}
+                    {st === "proposed" && !isHeld(review) && <button type="button" className={btnPrimary} disabled={busy} onClick={() => send({ action: "accept", case_id: c.id })}>{tr(lang, "tg.approve", "Approve into the test set")}</button>}
+                    {st === "proposed" && isHeld(review) && <button type="button" className={btnGhost} disabled={busy} onClick={() => { const why = window.prompt("The review holds this test. Why do you accept it anyway? The reason is kept with the test."); if (why && why.trim().length >= 3) void send({ action: "accept", case_id: c.id, override_reason: why }); }} data-testid="accept-anyway">Accept anyway…</button>}
                     {mayPropose && c.input.kind === "sop" && <button type="button" className={btnGhost} disabled={busy} onClick={() => { setWriting({ revises: c.id, wasAccepted: st === "accepted", task: c.input.task, family: c.family, title: c.title, request: c.input.kind === "sop" ? c.input.request : "", outcome: c.expect.outcome, checks: c.expect.assertions.map((a) => ({ path: a.path, op: a.op, ...(a.value === undefined ? {} : { value: a.value }) })), reason: c.rationale }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{tr(lang, "wt.revise", "Revise")}</button>}
                     <button type="button" className={btnGhost} disabled={busy} onClick={() => setRejecting(c.id)}>{st === "accepted" ? tr(lang, "tg.reject.acc", "Reject and take out of the test set") : tr(lang, "tg.reject", "Reject")}</button>
                   </div>

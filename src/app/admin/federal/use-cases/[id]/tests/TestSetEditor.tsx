@@ -10,6 +10,8 @@ import type { Params, ParamState } from "@/lib/un/verdict-params";
 import { gapFamily } from "@/lib/un/testgen-focus";
 import { useLang } from "../../../_components/Lang";
 import { GapGenerateButton } from "./GapGenerateButton";
+import type { CaseReview } from "@/lib/un/test-review-types";
+import { ReviewNote } from "./ReviewNote";
 import { useBulk } from "./useBulk";
 import { btnGhost, btnPrimary, card, field } from "../../../_components/ui";
 
@@ -65,11 +67,13 @@ export function ApproveBox({ idp, approvers, selfAuthor, disabledReason, busy, o
   );
 }
 
-export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks, approvers, mayEdit, mayApprove, userId, mayPropose = false }: {
+export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks, approvers, mayEdit, mayApprove, userId, mayPropose = false, reviews = {} }: {
   useCaseId: string; profile: string; state: TestSetState; review: Review; chain: Chain;
   tasks: { id: string; title: string; client_facing: boolean }[]; approvers: Approver[]; mayEdit: boolean; mayApprove: boolean; userId: string;
   /** The scenario propose permission: it lets a person ask the generator for a missing test from the gap list. */
   mayPropose?: boolean;
+  /** What the test review agent found in each test, by the id of the case the test was made from. */
+  reviews?: Record<string, CaseReview>;
 }) {
   const lang = useLang();
   const { busy, error, send } = useCall(`/api/admin/un/use-cases/${useCaseId}/tests`, profile);
@@ -150,6 +154,7 @@ export function TestSetEditor({ useCaseId, profile, state, review, chain, tasks,
                   <p className="font-mono text-xs text-ink-soft">{b.family}{b.task ? ` · ${b.task}` : ""}{b.scenario ? ` · ${b.scenario}` : ""}{b.derived ? "" : ` · ${tr(lang, "ts.manual", "added by hand")}`}</p>
                 </div>
                 <ul className="mt-1 list-disc ps-5 text-xs text-ink-soft">{b.expect.map((c, i) => <li key={i}>{c.text}</li>)}</ul>
+                <ReviewNote review={b.gen?.case_id ? reviews[b.gen.case_id] : undefined} />
                 {mayEdit && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button type="button" className={btnGhost} disabled={busy} onClick={() => { setEditing(editing === b.id ? null : b.id); setNewTitle(b.title); }}>{tr(lang, "ts.edit", "Edit title")}</button>
