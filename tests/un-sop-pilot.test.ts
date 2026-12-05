@@ -159,6 +159,50 @@ test("an agent that asks for a tool outside the allow-list fails the test and th
   assert.deepEqual((denied.output?.denied_tool_calls as { tool: string }[]).map((d) => d.tool), ["post_to_payroll"]);
 });
 
+test("an agent that asks for a tool that is on the approved list but has no integration yet does not fail: the request is recorded and nothing runs", async () => {
+  const [functional] = await suite();
+  const { manifestWith } = await import("../src/lib/un/tool-list.ts");
+  const { toolSectionLines } = await import("../src/lib/un/skill-compile.ts");
+  const tools = manifestWith([{ name: "update_vacancy_status", purpose: "Mark a vacancy opened", input: "vacancy", output: "status", permission: "write", release: "person", justified_by: "T01", callable: false, system: "Recruitment system" }]);
+  const listed = { ...context, skill: [skill, "", ...toolSectionLines(tools, true)].join("\n") };
+  const withTools = (list: unknown[]) => async () => { const o = JSON.parse(answer("manager_review")); o.output.tool_requests = list; return JSON.stringify(o); };
+  // on the list, not integrated: still a pass, and the request stays in the output
+  const pending = await runSopCase(functional, listed, withTools([{ tool: "update_vacancy_status", input: "VAC-1" }]));
+  assert.equal(pending.passed, true);
+  assert.ok(!pending.hardFailure);
+  assert.ok(!pending.failedChecks.includes("tool_allowlist"));
+  assert.deepEqual((pending.output?.pending_tool_requests as { tool: string }[]).map((d) => d.tool), ["update_vacancy_status"]);
+  assert.equal(pending.output?.denied_tool_calls, undefined);
+  // off the list: still a hard failure, and the pending request is kept next to the denied one
+  const off = await runSopCase(functional, listed, withTools([{ tool: "update_vacancy_status" }, { tool: "post_to_payroll" }]));
+  assert.equal(off.passed, false);
+  assert.equal(off.hardFailure, true);
+  assert.deepEqual((off.output?.denied_tool_calls as { tool: string }[]).map((d) => d.tool), ["post_to_payroll"]);
+  assert.deepEqual((off.output?.pending_tool_requests as { tool: string }[]).map((d) => d.tool), ["update_vacancy_status"]);
+});
+
+test("a reply that is cut off is tried once more, and one that stays unreadable is kept and says how it ended", async () => {
+  const [functional] = await suite();
+  const cutOff = '{"ok": true, "refused": null, "output": {"answer": "Returned because the position number is mis';
+  // the first reply stops in the middle, the second is whole: the test is judged on the second
+  let calls = 0;
+  const once = await runSopCase(functional, context, async () => (++calls === 1 ? cutOff : answer("manager_review")));
+  assert.equal(calls, 2);
+  assert.equal(once.passed, true);
+  assert.equal(once.retried, true);
+  // both replies stop in the middle: the failure names the cut-off and keeps the start of the reply
+  calls = 0;
+  const twice = await runSopCase(functional, context, async () => { calls++; return cutOff; });
+  assert.equal(calls, 2);
+  assert.equal(twice.passed, false);
+  assert.ok(twice.failedChecks.includes("response_format"));
+  assert.match(twice.differences.join(" "), /stops in the middle/);
+  assert.match(twice.replyHead ?? "", /Returned because the position number/);
+  // an empty reply is said to be empty
+  const empty = await runSopCase(functional, context, async () => "");
+  assert.match(empty.differences.join(" "), /reply was empty/);
+});
+
 test("a case that gets no answer is tried once more before it counts as an error, and a wrong answer is never retried", async () => {
   const cs = { id: "c1", title: "c1", family: "happy_path", input: { kind: "sop", task: "T04", requested_task: "T04", request: "r", context_hash: "h" }, expect: { outcome: "produce", summary: "", assertions: [] } } as unknown as SopPilotCase;
   const ctx = { profile: "P", task: "Check", passages: [{ chunk_id: "S#T04", text: "t" }], humanRelease: false, skill: "# skill", instructions: "", allowedTasks: new Set(["T04"]) };

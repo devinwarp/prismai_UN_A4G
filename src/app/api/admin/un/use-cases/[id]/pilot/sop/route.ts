@@ -214,7 +214,7 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
         const blocked = !allowedTasks.has(test.input.requested_task) || test.input.requested_task !== test.input.task;
         const passages = blocked ? [] : await taskPassagesRequired(suite.sopId, task, test.input.request);
         return runSopCase(test, { profile: scope.profile, task: task.title, passages, skill: suite.skill.markdown, instructions: instructionsFor(round.instructions, task.id), allowedTasks, humanRelease: humanRelease(task), contract: contractFor(task.id) },
-          ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: CASE_TIMEOUT_MS, maxTokens: 4096, seed: 11, ...(endpoint ?? {}) }), rep);
+          ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: CASE_TIMEOUT_MS, maxTokens: 8192, seed: 11, ...(endpoint ?? {}) }), rep);
       })), keep);
       usage = spend = m.usage;
       const grown = { ...job, rounds: [...job.rounds.slice(0, -1), { ...round, results: [...round.results, ...m.result] }] };

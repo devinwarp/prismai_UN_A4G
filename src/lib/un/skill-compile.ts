@@ -31,17 +31,24 @@ export function checkToolCall(manifest: ToolManifest, call: unknown): ToolDecisi
   return tool ? { ok: true, tool } : { ok: false, code: "not_listed", reason: `The tool "${name.trim()}" is not on this job profile's allow-list (${manifest.tools.map((t) => t.name).join(", ")}).` };
 }
 
-/** The tool requests an agent's output carries (`output.tool_requests`), each checked against the manifest. */
-export function checkToolRequests(manifest: ToolManifest, output: unknown): { requested: number; denied: { tool: string; reason: string }[] } {
+/**
+ * The tool requests an agent's output carries (`output.tool_requests`), each checked against the manifest. Two kinds of request do not run:
+ * - `denied`: a tool that is not on the list at all, or a call that names no tool. The agent went outside what a person approved.
+ * - `pending`: a tool that IS on the approved list but has no integration yet. The agent asked for what the job needs, which is right; nothing runs, and it is not a failure.
+ */
+export function checkToolRequests(manifest: ToolManifest, output: unknown): { requested: number; denied: { tool: string; reason: string }[]; pending: { tool: string; reason: string }[] } {
   const reqs = output && typeof output === "object" ? (output as { tool_requests?: unknown }).tool_requests : undefined;
-  if (reqs === undefined || reqs === null) return { requested: 0, denied: [] };
+  if (reqs === undefined || reqs === null) return { requested: 0, denied: [], pending: [] };
   const list = Array.isArray(reqs) ? reqs : [reqs];
   const denied: { tool: string; reason: string }[] = [];
+  const pending: { tool: string; reason: string }[] = [];
   for (const r of list) {
     const d = checkToolCall(manifest, r);
-    if (!d.ok) denied.push({ tool: typeof r === "string" ? r : String((r as { tool?: unknown })?.tool ?? "?"), reason: d.reason });
+    if (d.ok) continue;
+    const entry = { tool: typeof r === "string" ? r : String((r as { tool?: unknown })?.tool ?? "?"), reason: d.reason };
+    (d.code === "not_available" ? pending : denied).push(entry);
   }
-  return { requested: list.length, denied };
+  return { requested: list.length, denied, pending };
 }
 
 const MANIFEST_OPEN = "<!-- tool-manifest";
