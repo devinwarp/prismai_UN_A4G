@@ -15,11 +15,12 @@ import { loadUseCase } from "@/lib/un/sijil-store";
 import { chunksInStep, loadSop } from "@/lib/un/sop-kb";
 import { checkSopKbFor } from "@/lib/un/sop-kb-app";
 import {
-  approvedSopCases, bestSopRound, reevaluate, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_BATCH_SIZE, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
+  approvedSopCases, bestSopRound, reevaluate, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
   type RescoreNote, type SopPilotCase, type SopPilotJob,
 } from "@/lib/un/sop-pilot";
 import { checkBudget, limitsFromEnv, plannedRunCalls, raisedLimits } from "@/lib/un/sop-pilot-budget";
 import { pilotOrder } from "@/lib/un/sop-pilot-order";
+import { batchSizeFor, STEP_BUDGET_MS, stepOutcome, withinBudget } from "@/lib/un/step-budget";
 import { shortList, shortTasks } from "@/lib/un/sop-pilot-short";
 import { buildSopPilotReport } from "@/lib/un/sop-pilot-report";
 import { changeSopPilot, daySpentCalls, listSopPilots, readSopPilot, startSopPilot, type PilotScope } from "@/lib/un/sop-pilot-store";
@@ -27,6 +28,9 @@ import { taskRetrievalRequired } from "@/lib/un/sop-test-context";
 import type { Planner } from "@/lib/un/retrieval-plan";
 import { loadAttachment } from "@/lib/un/sop-version-store";
 import { loadTestLog, requiredFor } from "@/lib/un/test-set-store";
+import { notTheAgents, triageByTestId } from "@/lib/un/failure-review";
+import { loadGenLog } from "@/lib/un/testgen-store";
+import { replayGen } from "@/lib/un/testgen";
 import { inForce, replayTestSet, verifyTest } from "@/lib/un/test-sets";
 import { coverage } from "@/lib/un/test-derive";
 import { loadParamLog } from "@/lib/un/verdict-param-store";
@@ -34,7 +38,7 @@ import { replayParams, verifyParams } from "@/lib/un/verdict-params";
 import { assembleBlocks } from "@/lib/un/sop-tuner";
 import { skillVersionOf } from "@/lib/un/skill-version-store";
 import { EmbedderLoadingError, ensureEmbedder, warmEmbedder } from "@/lib/un/vector";
-import { failingTuning, failureDetail, finishTuneRound, instructionsFor, mergeProposal, retainedGuidance, splitTests, tuneBlocksPrompt } from "@/lib/un/sop-tuner";
+import { failingTuning, failureDetail, finishTuneRound, instructionsFor, mergeProposal, mustKeepPassing, retainedGuidance, splitTests, tuneBlocksPrompt } from "@/lib/un/sop-tuner";
 
 export const maxDuration = 90;
 /** How long one step waits for the embedding model before it answers "busy" (a cold start loads or downloads it). Well inside maxDuration, so the rest of the step still fits. */
@@ -49,18 +53,20 @@ const tuneModel = () => process.env.TUNER_MODEL || CHAT_MODEL;
 const LEASE_MS = 100_000;
 /** How long one invocation keeps driving a run on the server before it hands over to a fresh one (a hosted function has a time limit; a long-lived server just chains). */
 const driveMs = () => Number(process.env.SOP_PILOT_DRIVE_MS) || 60_000;
-/** Promise.all, but only after every promise has settled. */
-async function settleAll<T>(work: Promise<T>[]): Promise<T[]> {
-  await Promise.allSettled(work);
-  return Promise.all(work);
-}
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The delivery every action answers with: the run, the limits it runs under, and how many calls the use case has made today. */
 async function delivery(scope: PilotScope, job: SopPilotJob | null, extra: Record<string, unknown> = {}) {
   const dayCalls = await daySpentCalls(scope.orgId, scope.useCaseId).catch(() => null);
   const jobs = await listSopPilots(scope, 3).catch(() => (job ? [job] : []));
-  return NextResponse.json({ job, jobs: job && !jobs.some((j) => j.id === job.id) ? [job, ...jobs] : jobs, limits: job?.limits ?? limitsFromEnv(), dayCalls, ...extra });
+  // what the failure review found about the tests of a finished run (nothing is read while a run is going: the screen polls)
+  const triage = job && job.status !== "running" ? await (async () => {
+    try {
+      const blueprints = replayTestSet(await loadTestLog(scope.orgId, scope.useCaseId, scope.profile)).blueprints;
+      return triageByTestId(blueprints, replayGen(await loadGenLog(scope.orgId, scope.useCaseId, scope.profile), blueprints).proposals);
+    } catch { return {}; }
+  })() : {};
+  return NextResponse.json({ job, jobs: job && !jobs.some((j) => j.id === job.id) ? [job, ...jobs] : jobs, limits: job?.limits ?? limitsFromEnv(), dayCalls, triage, ...extra });
 }
 
 async function approved(scope: PilotScope) {
@@ -99,6 +105,8 @@ const asJob = (row: { job: SopPilotJob }) => row.job;
 /** One step of a running Pilot: a batch of tests, or the tuning agent's call. Everything that makes a model call goes through here, whoever drives the run
  * (the browser, the server loop or a chained invocation): the order was checked at the start, the limits are checked before the call, the cost is recorded. */
 async function advance(scope: PilotScope, who: Authorised, jobId: string): Promise<{ job: SopPilotJob | null; busy?: boolean; warming?: boolean }> {
+  // the step has a budget that ends before the function's own time limit (step-budget.ts): a step that is cut off saves nothing and the run then stalls until someone presses Resume
+  const stepStart = Date.now();
   const row = await readSopPilot(scope, jobId);
   if (!row) return { job: null };
   const job = asJob(row);
@@ -124,7 +132,8 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
   // certify runs every test `reps` times, a whole pass at a time, so a partial run still covers every test once
   const list = job.mode === "certify" ? Array.from({ length: reps }, (_, k) => suite.cases.map((test) => ({ test, rep: k + 1 }))).flat() : suite.cases.map((test) => ({ test, rep: 1 }));
   const tunerStep = job.mode === "tune" && roundScore(round, job.caseCount).complete;
-  const batch = tunerStep ? [] : list.slice(round.results.length, round.results.length + SOP_BATCH_SIZE);
+  const size = batchSizeFor(job.slowSteps);
+  const batch = tunerStep ? [] : list.slice(round.results.length, round.results.length + size);
   const planned = tunerStep ? 1 : batch.length;
 
   // a batch retrieves by vectors, which is required. The embedding model loads slowly on a cold start (a hosted instance downloads it): wait a bounded time, and if it is
@@ -162,19 +171,21 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
     let usage: Awaited<ReturnType<typeof metered>>["usage"];
     if (tunerStep) {
       const reference = [...new Map([...tasks.values()].flatMap((task) => suite.context.chunks.filter((c) => c.chunk_id.endsWith(`#${task.id}`)).map((c) => ({ chunk_id: c.chunk_id, text: c.text.slice(0, 2400) }))).map((passage) => [passage.chunk_id, passage])).values()].slice(0, 24);
-      const ask = (p: { system: string; user: string }, k: (u: NonNullable<typeof spend>) => void) => metered(async () => parseLlmJson(await chatCompletion({ system: p.system, messages: [{ role: "user", content: p.user }], timeoutMs: 55_000, json: true, model: tunerModel, maxTokens: 2400 })), k);
+      const ask = (p: { system: string; user: string }, k: (u: NonNullable<typeof spend>) => void) => metered(async () => parseLlmJson(await chatCompletion({ system: p.system, messages: [{ role: "user", content: p.user }], timeoutMs: Math.max(5_000, Math.min(55_000, stepStart + STEP_BUDGET_MS - Date.now())), json: true, model: tunerModel, maxTokens: 2400 })), k);
       if (job.split && job.retained) {
         // The tuner as a process (sop-tuner.ts): it reads the failing TUNING tests in full (held-out tests are never shown), may rewrite only the blocks of tasks that fail, and what it writes is
         // kept after the round only where it fixed a failing test and broke nothing that was right.
-        const failing = failingTuning(job.retained.results, suite.cases, job.split);
+        const failing = failingTuning(job.retained.results, suite.cases, job.split, new Set(job.skipTuning ?? []));
         const failures = [...new Set(failing.map((f) => f.test.input.task))].map((task) => ({ task, title: tasks.get(task)?.title ?? task, tests: failing.filter((f) => f.test.input.task === task).map((f) => failureDetail(f, formatRule(f.result))) }));
         const failingIds = failures.map((f) => f.task);
-        let m = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, reference }), keep);
+        // the tests of those tasks the agent already answers correctly: a rewrite of the task's block must not break them
+        const mustKeep = mustKeepPassing(job.retained.results, suite.cases, job.split, failingIds);
+        let m = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, keep: mustKeep, reference }), keep);
         usage = spend = m.usage;
         let merged = mergeProposal(job.retained.blocks, m.result, failingIds);
         // an answer that could not be used (a block over its limit, nothing changed) is given back once with the reason; both calls are kept in what the step spent
-        if (!merged.ok) {
-          const again = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, reference, problem: merged.why }), (u) => keep(addSnapshots(m.usage, u)));
+        if (!merged.ok && Date.now() - stepStart < STEP_BUDGET_MS - 25_000) {
+          const again = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, keep: mustKeep, reference, problem: merged.why }), (u) => keep(addSnapshots(m.usage, u)));
           usage = spend = addSnapshots(usage, again.usage);
           m = again;
           merged = mergeProposal(job.retained.blocks, m.result, failingIds);
@@ -209,8 +220,8 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
     } else {
       // every case settles before a failure is raised, so a call still in flight is metered too
       // the query plan: one cheap call per case (kept for its repeats), by the same model as the agent, so what the agent is shown does not depend on the words of the request alone
-      const planner: Planner = ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: 20_000, maxTokens: 500, seed: 11 });
-      const m = await metered(() => settleAll(batch.map(async ({ test, rep }) => {
+      const planner: Planner = ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: 8_000, maxTokens: 500, seed: 11 });
+      const m = await metered(() => withinBudget(batch.map(async ({ test, rep }) => {
         const task = tasks.get(test.input.task);
         if (!task) throw new Error("The task is no longer assigned");
         // an authority test is blocked before inference (runSopCase) and needs no passages; every other case retrieves by vectors, which is required
@@ -219,10 +230,20 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
         const passages = retrieved?.passages ?? [];
         return runSopCase(test, { profile: scope.profile, task: task.title, passages, retrieval: retrieved?.plan, skill: suite.skill.markdown, instructions: instructionsFor(round.instructions, task.id), allowedTasks, humanRelease: humanRelease(task), contract: contractFor(task.id) },
           ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: CASE_TIMEOUT_MS, maxTokens: 8192, seed: 11, ...(endpoint ?? {}) }), rep);
-      })), keep);
+      }), stepStart + STEP_BUDGET_MS), keep);
       usage = spend = m.usage;
-      const grown = { ...job, rounds: [...job.rounds.slice(0, -1), { ...round, results: [...round.results, ...m.result] }] };
-      next = job.mode === "tune" && job.split ? finishTuneRound(grown, suite.cases) : finishBatch(grown);
+      // the tests that finished inside the budget are kept; the others wait for the next step. A step that made no progress is followed by a one-test step with the whole budget, and a test that cannot
+      // finish even alone stops the run with a reason (it is not retried for ever)
+      const outcome = stepOutcome({ batch: batch.length, done: m.result.done.length, size, slowSteps: job.slowSteps });
+      if (outcome.kind === "stuck") {
+        const t = batch[0].test;
+        next = { ...job, slowSteps: 0, status: "error", message: `The model did not answer the test "${t.title.replace(/^\s*\[[^\]]*\]\s*/, "").slice(0, 80)}" in ${Math.round(STEP_BUDGET_MS / 1000)} seconds, even on its own. Check the model, then start the run again.` };
+      } else if (outcome.kind === "slower") {
+        next = { ...job, slowSteps: outcome.slowSteps };
+      } else {
+        const grown = { ...job, slowSteps: outcome.slowSteps, rounds: [...job.rounds.slice(0, -1), { ...round, results: [...round.results, ...m.result.done] }] };
+        next = job.mode === "tune" && job.split ? finishTuneRound(grown, suite.cases) : finishBatch(grown);
+      }
     }
     next = charged(next, usage, usage.total.calls || planned);
     // the certify pass ends by recording a pilot report: what the journey's pilot stage, the release gate and the goal judge read
@@ -379,6 +400,14 @@ export async function POST(request: Request, { params }: Ctx) {
     const limits = raised.limits;
     const need = plannedRunCalls(mode, suite.cases.length, limit, reps);
     if (need > limits.run) return NextResponse.json({ error: `This run needs about ${need} model calls (${suite.cases.length} approved tests${mode === "tune" ? `, up to ${limit} rounds` : mode === "certify" ? `, each run ${reps} times` : ""}) and the limit is ${limits.run} per run. Raise the limit with the button below (the process owner, entity admin or governance admin can), approve fewer tests, or use fewer rounds.`, limit_needed: need }, { status: 409 });
+    // the tests the failure review found wrong, or found the SOP unclear about, are not the agent's to fix: tuning leaves them out
+    const skipTuning: string[] = mode === "tune" ? await (async () => {
+      try {
+        const blueprints = replayTestSet(await loadTestLog(scope.orgId, scope.useCaseId, scope.profile)).blueprints;
+        const ids = new Set(suite.cases.map((c) => c.id));
+        return notTheAgents(blueprints, replayGen(await loadGenLog(scope.orgId, scope.useCaseId, scope.profile), blueprints).proposals).filter((x) => ids.has(x));
+      } catch { return []; }
+    })() : [];
     const previous = row?.job;
     const reusable = previous && previous.contextHash === suite.context.hash && previous.testHash === suite.testHash && previous.paramsHash === suite.paramsHash && previous.model === model && previous.screening === screening;
     // tune starts from the best guidance found so far; certify runs the best guidance found so far (none: the skill alone)
@@ -386,7 +415,7 @@ export async function POST(request: Request, { params }: Ctx) {
     const carried = reusable ? (previous.mode === "certify" ? (previous.rounds[0]?.instructions ?? "") : retainedGuidance(previous, bestSopRound(previous)?.instructions)) : "";
     const job: SopPilotJob = {
       id: randomUUID(), status: "running", mode, limit, rounds: [{ instructions: carried, results: [] }],
-      ...(mode === "tune" ? { split: splitTests(suite.cases, suite.context.hash) } : {}),
+      ...(mode === "tune" ? { split: splitTests(suite.cases, suite.context.hash), ...(skipTuning.length ? { skipTuning } : {}) } : {}),
       caseCount: suite.cases.length * (reps ?? 1), contextHash: suite.context.hash, skillHash: suite.skill.sha256, skillVersion: await skillVersionOf(scope.orgId, scope.useCaseId, scope.profile, suite.skill.sha256), testHash: suite.testHash, paramsHash: suite.paramsHash,
       model, tunerModel, screening, target: SOP_PILOT_TARGET, startedAt: new Date().toISOString(), actor: who.email ?? who.id, message: null,
       cases: suite.cases.map((test) => ({ id: test.id, title: test.title, task: test.input.task, family: test.family })), ...(reps ? { reps } : {}),

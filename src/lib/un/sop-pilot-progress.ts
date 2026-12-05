@@ -64,3 +64,10 @@ export function heartbeat(o: { startedAt: string; updatedAt: string | undefined;
   const since = Number.isFinite(last) ? Math.max(0, o.now - last) : 0;
   return { running: span(o.now - Date.parse(o.startedAt)), updated: span(since), quiet: since > QUIET_MS };
 }
+
+/** The tuning and held-out scores of a set of results, for the screen: tests passed of tests run, in each half of the split. */
+export function splitCounts(results: readonly { id: string; passed: boolean }[], split: { tune: readonly string[]; holdout: readonly string[] }) {
+  const tune = new Set(split.tune), held = new Set(split.holdout);
+  const t = results.filter((r) => tune.has(r.id)), h = results.filter((r) => held.has(r.id));
+  return { tuning: `${t.filter((r) => r.passed).length}/${t.length}`, heldOut: `${h.filter((r) => r.passed).length}/${h.length}` };
+}

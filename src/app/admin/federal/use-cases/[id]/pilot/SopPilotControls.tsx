@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_DAY_CALLS, MAX_RUN_CALLS } from "@/lib/un/sop-pilot-budget";
 import { roundScore } from "@/lib/un/sop-pilot-score";
-import { heartbeat, minutesLeft, tally, titleOf } from "@/lib/un/sop-pilot-progress";
+import type { TriagedFinding } from "@/lib/un/test-review-types";
+import { TriageNote } from "./TriageNote";
+import { heartbeat, minutesLeft, splitCounts, tally, titleOf } from "@/lib/un/sop-pilot-progress";
 import type { SopPilotJob, SopPilotResult, SopPilotRound } from "@/lib/un/sop-pilot";
 import { btnGhost, btnPrimary, card, field, scrollFocus } from "../../../_components/ui";
 
@@ -29,7 +31,7 @@ const usd = (v: number | null | undefined) => (v == null ? "not priced" : `$${v.
 const duration = (ms: number) => (ms < 1000 ? "0s" : ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`);
 const pct = (n: number, of: number) => (of ? `${Math.round((100 * n) / of)}%` : "0%");
 
-type Delivery = { job: SopPilotJob | null; jobs?: SopPilotJob[]; limits?: { run: number; day: number }; dayCalls?: number | null; busy?: boolean; error?: string };
+type Delivery = { job: SopPilotJob | null; jobs?: SopPilotJob[]; limits?: { run: number; day: number }; dayCalls?: number | null; /** what the failure review found, by the id of the test */ triage?: Record<string, TriagedFinding>; busy?: boolean; error?: string };
 
 function Bar({ value, max, label }: { value: number; max: number; label: string }) {
   return (
@@ -66,7 +68,7 @@ function Outcome({ r }: { r: SopPilotResult }) {
   return r.passed ? <span className="text-lit-deep">✓ Passed</span> : <span className="text-ember">✕ Failed</span>;
 }
 
-function Results({ round, job, label }: { round: SopPilotRound; job: SopPilotJob; label: string }) {
+function Results({ round, job, label, triage = {}, canApply = false, busy = false, onApply = () => {} }: { round: SopPilotRound; job: SopPilotJob; label: string; triage?: Record<string, TriagedFinding>; canApply?: boolean; busy?: boolean; onApply?: (f: TriagedFinding) => void }) {
   if (!round.results.length) return null;
   return (
     <div className="mt-3 overflow-x-auto" role="region" aria-label={label} {...scrollFocus}>
@@ -84,6 +86,7 @@ function Results({ round, job, label }: { round: SopPilotRound; job: SopPilotJob
                   {t.status === "blocked_by_sijil" && <p className="text-ink-soft">{t.sijil?.source === "node" ? "Sijil node" : "Authority check (simulated)"}{t.sijil?.seq ? ` · record ${t.sijil.seq}` : ""}{t.sijil?.rules.length ? ` · ${t.sijil.rules.join(", ")}` : ""}</p>}
                   {!t.passed && t.failedChecks.length > 0 && <ul className="list-disc ps-4">{[...new Set(t.failedChecks)].map((c) => <li key={c}>{checkWord(c)}</li>)}</ul>}
                   {!t.passed && t.differences.length > 0 && <ul className="list-disc ps-4 text-xs text-ink-soft">{t.differences.map((d, k) => <li key={k}>{d}</li>)}</ul>}
+                  {!t.passed && triage[t.id] && triage[t.id].job_id === job.id && <TriageNote finding={triage[t.id]} canApply={canApply} busy={busy} onApply={() => onApply(triage[t.id])} />}
                   {t.output && <details className="mt-1"><summary className="cursor-pointer text-xs underline">Actual output</summary><pre className="mt-1 whitespace-pre-wrap break-all text-xs">{JSON.stringify(t.output, null, 2)}</pre></details>}
                 </td>
               </tr>
@@ -96,12 +99,21 @@ function Results({ round, job, label }: { round: SopPilotRound; job: SopPilotJob
 }
 
 /** The loop: round, tuning agent, round with its guidance, and so on. */
-function Loop({ job, running }: { job: SopPilotJob; running: boolean }) {
+function Loop({ job, running, triage, canApply, busy, onApply }: { job: SopPilotJob; running: boolean; triage?: Record<string, TriagedFinding>; canApply?: boolean; busy?: boolean; onApply?: (f: TriagedFinding) => void }) {
   const best = job.rounds.length ? job.rounds.reduce<{ i: number; n: number } | null>((b, r, i) => {
     const s = roundScore(r, job.caseCount);
     return s.complete && (!b || s.passed > b.n) ? { i, n: s.passed } : b;
   }, null) : null;
+  const kept = job.mode === "tune" && job.split && job.retained ? splitCounts(job.retained.results, job.split) : null;
+  const skipped = job.skipTuning?.length ?? 0;
   return (
+    <>
+    {kept && job.retained && (
+      <div className="mt-3 rounded-lg border border-line px-3 py-2 text-sm" data-testid="kept-so-far">
+        <p><span className="font-medium">Kept so far (what certify would run):</span> tuning {kept.tuning}, held-out {kept.heldOut} · guidance kept for {Object.keys(job.retained.blocks.tasks).length ? Object.keys(job.retained.blocks.tasks).join(", ") : "no task (the skill alone)"}.</p>
+        <p className="mt-1 text-xs text-ink-soft">Each round below is an attempt. A rewritten task is kept only if it fixes a failing test and breaks none; otherwise it is reverted, so a worse attempt does not make the kept result worse.{skipped ? ` ${skipped} failing ${skipped === 1 ? "test is" : "tests are"} left out of tuning: the failure review found the test wrong or the SOP unclear.` : ""}</p>
+      </div>
+    )}
     <ol className="mt-4 space-y-0" aria-label="The tuning loop">
       {job.rounds.map((round, i) => {
         const score = roundScore(round, job.caseCount);
@@ -138,22 +150,28 @@ function Loop({ job, running }: { job: SopPilotJob; running: boolean }) {
             <details className="rounded-lg border border-line px-3 py-2" open={open}>
               <summary className="cursor-pointer text-sm font-medium">
                 Round {i + 1} · {i === 0 ? (round.instructions ? "best guidance so far" : "the skill alone") : "with the tuning agent's guidance"}
-                {" · "}{score.complete ? `${score.passed} of ${job.caseCount} passed (${pct(score.passed, job.caseCount)})` : `${round.results.length} of ${job.caseCount} run`}
+                {" · "}{job.mode === "tune" && job.split && i > 0 && score.complete ? `this attempt: tuning ${splitCounts(round.results, job.split).tuning}, held-out ${splitCounts(round.results, job.split).heldOut}` : score.complete ? `${score.passed} of ${job.caseCount} passed (${pct(score.passed, job.caseCount)})` : `${round.results.length} of ${job.caseCount} run`}
                 {delta !== null && delta !== 0 ? ` · ${delta > 0 ? "↑ +" : "↓ "}${delta} since round ${i}` : delta === 0 ? ` · no change since round ${i}` : ""}
                 {best && best.i === i && job.mode !== "pilot" && score.complete ? " · best so far" : ""}
                 {score.hardFailure ? " · a hard check failed" : ""}
                 {last && running && !score.complete ? " · running" : ""}
               </summary>
-              <Results round={round} job={job} label={`Round ${i + 1} results`} />
+              {round.changes && round.changes.length > 0 && (
+                <ul className="mt-2 list-disc ps-5 text-xs" data-testid="round-changes" aria-label="What happened to each rewritten task">
+                  {round.changes.map((c) => <li key={c.task}><span className="font-medium">{c.task}</span> {c.verdict === "kept" ? "kept" : "reverted"}: fixed {c.fixed.length}, broke {c.broke.length}{c.heldOutBroke.length ? `, broke ${c.heldOutBroke.length} held-out` : ""}{c.verdict === "reverted" ? " (the guidance goes back to what it was)" : ""}</li>)}
+                </ul>
+              )}
+              <Results round={round} job={job} label={`Round ${i + 1} results`} triage={triage} canApply={canApply} busy={busy} onApply={onApply} />
             </details>
           </li>
         );
       })}
     </ol>
+    </>
   );
 }
 
-export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise = false, short = [] }: { useCaseId: string; profile: string; mayRun: boolean; mayTune: boolean; /** May raise the model-call limit of a run (the process owner, the entity admin, the governance admin). */ mayRaise?: boolean; /** Tasks short of the minimum number of tests: Certify is held back while there are any. */ short?: { task: string; have: number; needed: number }[] }) {
+export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise = false, mayTriage = false, mayApplyTriage = false, short = [] }: { useCaseId: string; profile: string; mayRun: boolean; mayTune: boolean; /** May raise the model-call limit of a run (the process owner, the entity admin, the governance admin). */ mayRaise?: boolean; /** May ask for the failure review (scenario.propose) and may apply a corrected test it suggests (scenario.edit). */ mayTriage?: boolean; mayApplyTriage?: boolean; /** Tasks short of the minimum number of tests: Certify is held back while there are any. */ short?: { task: string; have: number; needed: number }[] }) {
   const url = `/api/admin/un/use-cases/${useCaseId}/pilot/sop`;
   const router = useRouter();
   const [data, setData] = useState<Delivery>({ job: null });
@@ -234,6 +252,40 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise
   // limits typed in the panel: they apply to the next run started
   const [askRun, setAskRun] = useState("");
   const [askDay, setAskDay] = useState("");
+  // the failure review: who is wrong in each failed test of the finished run: the test, the agent or the SOP
+  const testgenUrl = `/api/admin/un/use-cases/${useCaseId}/testgen`;
+  const [review, setReview] = useState<string[]>([]);
+  async function post(body: Record<string, unknown>) {
+    const res = await fetch(testgenUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile, ...body }) });
+    return { ok: res.ok, d: (await res.json().catch(() => ({}))) as Record<string, unknown> };
+  }
+  async function triageFailures(jobId: string) {
+    setBusy(true); setReview([]); setError("");
+    const r = await post({ action: "triage_failures", job_id: jobId });
+    setBusy(false);
+    if (!r.ok) { setReview([`✕ ${String(r.d.error ?? "The review could not run.")}`]); return; }
+    const c = (r.d.counts ?? {}) as Record<string, number>;
+    setReview([r.d.reviewed ? `✓ ${r.d.reviewed} failed tests reviewed: ${c.test_wrong ?? 0} the test is wrong, ${c.agent_wrong ?? 0} the agent is wrong, ${c.sop_unclear ?? 0} the SOP is unclear.` : "✓ Nothing new to review: every failed test has been reviewed.", ...(Number(r.d.remaining) > 0 ? [`${r.d.remaining} more are still to review: press the button again.`] : []), ...(((r.d.notes as string[]) ?? []).map((n) => `  · ${n}`))]);
+    await load();
+  }
+  async function applyFinding(f: TriagedFinding) {
+    if (!window.confirm("Replace this test with the corrected one? The corrected test is accepted into the test set and this one is retired. The set then needs approving again.")) return;
+    setBusy(true); setReview([]); setError("");
+    const a = await post({ action: "apply_triage", case_ids: [f.case_id] });
+    if (!a.ok) { setBusy(false); setReview([`✕ ${String(a.d.error ?? "The correction could not be written.")}`]); return; }
+    const created = (a.d.created_ids as string[]) ?? [], replaced = (a.d.replaced_approved as string[]) ?? [];
+    const said = created.length ? [] : [`✕ Nothing was written: ${((a.d.skipped as string[]) ?? []).join("; ") || "no correction"}`];
+    if (created.length) {
+      const b = await post({ action: "accept_many", case_ids: created });
+      if (!b.ok) { setBusy(false); setReview([`✕ The corrected test was written but not accepted: ${String(b.d.error ?? "the request failed")}. It waits on the Tests page.`]); return; }
+      said.push("✓ The corrected test is accepted into the test set.");
+      if (replaced.length) {
+        const c = await post({ action: "retire_stale", reason: "Replaced by the failure review: the test was corrected against the SOP", ids: replaced, only: true });
+        said.push(c.ok ? "✓ The old test is retired. The test set needs approving again by the governance approver." : `✕ The old test could not be retired: ${String(c.d.error ?? "the request failed")}`);
+      }
+    }
+    setBusy(false); setReview(said); await load(); router.refresh();
+  }
   async function start(mode: SopPilotJob["mode"], extra: Record<string, unknown> = {}) {
     setBusy(true); setError(""); setNeed(null);
     const ask = mayRaise ? { ...(askRun.trim() ? { limit_run: Number(askRun) } : {}), ...(askDay.trim() ? { limit_day: Number(askDay) } : {}) } : {};
@@ -386,8 +438,15 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise
       {loopJob && loopJob.rounds.length > 0 && (
         <div className="mt-4">
           <h3 className="text-base font-medium">{loopJob.mode === "pilot" ? "Baseline" : "The tuning loop"}</h3>
+          {finished && mayTriage && loopJob.rounds.at(-1)?.results.some((r) => !r.passed && r.status !== "error" && r.status !== "blocked_by_sijil") && (
+            <p className="mt-2">
+              <button type="button" className={btnGhost} disabled={busy} onClick={() => void triageFailures(loopJob.id)} data-testid="triage-failures">Review the failures</button>
+              <span className="ms-2 text-xs text-ink-soft">Reads each failed test with the agent&apos;s reply and the SOP, and says whether the test, the agent or the SOP is wrong. Passed tests are not touched, and nothing changes until you apply a correction.</span>
+            </p>
+          )}
+          {review.length > 0 && <div className="mt-2 rounded-lg border border-line px-3 py-2 text-sm" role="status" data-testid="triage-notes">{review.map((n, i) => <p key={i} className="whitespace-pre-wrap">{n}</p>)}</div>}
           {finished && <p className="mt-1 text-sm text-ink-soft">{statusWord(loopJob)}. {loopJob.mode === "tune" || loopJob.mode === "pilot" ? "When you are happy with the guidance, certify it to record the report." : ""}</p>}
-          <Loop job={loopJob} running={running && loopJob.id === job?.id} />
+          <Loop job={loopJob} running={running && loopJob.id === job?.id} triage={data.triage} canApply={mayApplyTriage} busy={busy} onApply={(f) => void applyFinding(f)} />
         </div>
       )}
 

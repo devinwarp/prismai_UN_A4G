@@ -98,6 +98,10 @@ export interface SopPilotJob {
   /** Model calls this run has made, and the limits it runs under. */
   calls?: number;
   limits?: { run: number; day: number };
+  /** Tune: the tests left out of tuning because the failure review found the test wrong, or the SOP unclear about it (failure-review.ts). Decided when the run starts. */
+  skipTuning?: string[];
+  /** Steps in a row that finished fewer tests than they started (step-budget.ts): the next step runs one test at a time. Absent or 0 when the last step kept all its tests. */
+  slowSteps?: number;
   /** Set when a person raised the limits above the ones in force when the run started: who, when, and what they were. */
   limitsRaised?: { by: string; at: string; from: { run: number; day: number } };
   usage?: { calls: number; prompt_tokens: number; completion_tokens: number };

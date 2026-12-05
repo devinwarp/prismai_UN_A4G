@@ -4,7 +4,7 @@ import { assertionProblem, contractPrompt, type OutputContract } from "./output-
 import type { Blueprint, Family, GenSpec } from "./test-derive.ts";
 import { appendEntry, verifyChain, type ChainEntry } from "./tuning.ts";
 import { normaliseChecks, type FocusFamily } from "./testgen-focus.ts";
-import type { CaseReview } from "./test-review-types.ts";
+import type { CaseReview, FailureFinding } from "./test-review-types.ts";
 export { FOCUS_FAMILIES, gapFamily, gapTargets, type FocusFamily } from "./testgen-focus.ts";
 
 // AI test-case generator, first slice. Pure: no I/O. The model call is injected (a ChatFn, as in goal-judge.ts).
@@ -569,7 +569,7 @@ export function acceptedBlueprint(blueprints: Blueprint[], caseId: string): Blue
   return blueprints.find((b) => b.status === "active" && (b.gen?.case_id === caseId || b.slot === slotOf(caseId)));
 }
 
-export interface Proposal { case: GenCase; /** the latest review of the case: the one it was proposed with, or a later one */ review?: CaseReview; status: "proposed" | "accepted" | "rejected"; reject_reason?: string; by?: string; /** the last change */ at: string; /** when the generator proposed it */ generated_at: string }
+export interface Proposal { case: GenCase; /** why the agent failed this test in the latest run that failed it, as the failure review found (failure-review.ts) */ triage?: FailureFinding; /** the latest review of the case: the one it was proposed with, or a later one */ review?: CaseReview; status: "proposed" | "accepted" | "rejected"; reject_reason?: string; by?: string; /** the last change */ at: string; /** when the generator proposed it */ generated_at: string }
 /** A person's ruling on a generated case that a pilot disputed: the expectation was wrong (the test is retired and does not count
  * against the agent) or the agent was wrong (a confirmed failure). */
 export const RULINGS = ["expectation_wrong", "agent_wrong"] as const;
@@ -605,6 +605,11 @@ export function replayGen(entries: GenEntry[], blueprints: Blueprint[]): GenStat
       for (const r of Array.isArray(p.reviews) ? (p.reviews as { case_id?: unknown; review?: CaseReview }[]) : []) {
         const x = typeof r?.case_id === "string" ? s.proposals.find((q) => q.case.id === r.case_id) : undefined;
         if (x && r.review) x.review = r.review;
+      }
+      // the failure review of cases that failed a pilot run: kept on the proposal, the latest one wins
+      for (const r of Array.isArray(p.triage) ? (p.triage as { case_id?: unknown; finding?: FailureFinding }[]) : []) {
+        const x = typeof r?.case_id === "string" ? s.proposals.find((q) => q.case.id === r.case_id) : undefined;
+        if (x && r.finding) x.triage = r.finding;
       }
       // an entry that only records reviews (and the corrected cases they wrote) is not a generator run: it does not count for the cooldown or the run list
       if (p.review_run === true) continue;

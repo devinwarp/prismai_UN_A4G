@@ -31,6 +31,7 @@ import { replayParams } from "@/lib/un/verdict-params";
 import { approvedSopCases } from "@/lib/un/sop-pilot";
 import { shortTasks } from "@/lib/un/sop-pilot-short";
 import { SopPilotControls } from "./SopPilotControls";
+import { SopQuestions, type SopQuestion } from "./SopQuestions";
 import { usesLicensingReference } from "@/lib/un/sop-test-context";
 import { SealLine } from "../../../_components/SealLine";
 
@@ -58,6 +59,21 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
   const profiles = ((sopId && (await profilesForUseCase(profile.org_id, id, sopId))) || []).filter((p) => names.has(p.name));
   const current = profiles.find((p) => p.name === pick) ?? profiles[0] ?? null;
   const reference = usesLicensingReference(uc.ext_id, sopId);
+  // the questions the SOP leaves to a person, from every job profile of the use case: found by the review before approval (two passages that disagree) or by the failure review after a run (silent or unclear)
+  const questions: SopQuestion[] = reference ? [] : (await Promise.all(profiles.map(async (p) => {
+    try {
+      const blueprints = replayTestSet(await loadTestLog(profile.org_id!, id, p.name)).blueprints;
+      const gen = replayGen(await loadGenLog(profile.org_id!, id, p.name), blueprints);
+      return gen.proposals.flatMap((x): SopQuestion[] => {
+        const live = blueprints.some((b) => b.status === "active" && b.gen?.case_id === x.case.id);
+        const base = { profile: p.name, task: String((x.case.input as { task?: string }).task ?? ""), title: x.case.title.replace(/^\s*\[[^\]]*\]\s*/, "") };
+        const out: SopQuestion[] = [];
+        if (x.triage?.kind === "sop_unclear" && x.triage.question && live) out.push({ ...base, question: x.triage.question.question, summary: x.triage.question.summary, cites: x.triage.question.cites, source: "Failure review", at: x.triage.at });
+        if (x.review?.verdict === "conflict" && x.review.conflict && (live || x.status === "proposed")) out.push({ ...base, question: x.review.conflict.question, summary: x.review.conflict.summary, cites: x.review.conflict.cites, source: "Review", at: x.review.at });
+        return out;
+      });
+    } catch { return []; }
+  }))).flat();
   const pilots = current ? await loadPilots(profile.org_id, id, current.name) : [];
   const last = pilots[0] ?? null;
   const original = pilots.find((p) => !p.basis) ?? null;
@@ -106,12 +122,14 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
 
             {need?.ok && need.sop && <ToolListNotice useCaseId={id} profile={current.name} markdown={need.sop.skill?.markdown} />}
 
-            {!reference ? <SopPilotControls key={current.name} useCaseId={id} profile={current.name} mayRun={mayRun} mayTune={mayTune} mayRaise={perms.can("pilot.limit", id)} short={short} /> : (
+            {!reference ? <SopPilotControls key={current.name} useCaseId={id} profile={current.name} mayRun={mayRun} mayTune={mayTune} mayRaise={perms.can("pilot.limit", id)} mayTriage={perms.can("scenario.propose", id)} mayApplyTriage={perms.can("scenario.edit", id)} short={short} /> : (
             <section className={`${card} mt-6`} aria-labelledby="pi-run">
               <h2 id="pi-run" className="font-display text-xl font-medium">{current.name}</h2>
               {mayRun ? <div className="mt-3"><RunPilot useCaseId={id} profile={current.name} /></div> : <p className="mt-3 text-sm font-medium"><T k="pi.readonly" en="Read only. Running the pilot needs the pilot run permission." /></p>}
             </section>
             )}
+
+            <SopQuestions items={questions} />
 
             {!last ? (
               <p className="mt-6 text-sm"><T k="pi.none" en="No pilot has been run for this profile." /></p>
