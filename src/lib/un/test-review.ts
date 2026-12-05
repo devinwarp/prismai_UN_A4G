@@ -70,6 +70,8 @@ export interface ReviewExtras {
   skillTask: string;
   /** Tools the profile may use that have no integration yet: a request for one is recorded, never a failure. */
   notYetTools: string[];
+  /** The use case is client-facing, affects rights or is irreversible: a person reviews every output, so the platform records needs_human as true whatever the agent says. */
+  personReviews: boolean;
 }
 
 const SYSTEM = [
@@ -81,6 +83,9 @@ const SYSTEM = [
   "   When the SOP tells the agent to hold, record or return something, that is doing the task (produce), not escalating. Escalate only when the SOP names a person or role who decides.",
   "3. The checks must be things the agent will certainly say, in the SOP's own words, and must be about the result, not about wording the agent may choose (kind check_brittle). A check on a figure, a reference number, a date or a decision word that the SOP and the request fix is sound. A check on a whole phrase such as 'not accepted' is brittle: prefer one key word. Checks may use only the fields of the task's result format. Do not add checks about tools: a request for a tool that has no integration yet is recorded and never fails a test.",
   "4. If two SOP passages say different things about what should happen in this case (for example one passage sends a case to a person and another passage tells the agent to do it), you must NOT choose and must NOT correct the test. Report a conflict (kind sop_conflict), cite at least two passages, and say what a person has to decide.",
+  "5. needs_human: when `a_person_reviews_every_output` is true, every output is reviewed by a person and the platform records needs_human as true whatever the agent says. A test that expects needs_human true is correct: leave it. Never expect needs_human to be false, never suggest it, and never report it as an issue.",
+  "6. Keep what is sound. Change only what is wrong. Leave a test alone when its expected outcome is a defensible reading of the SOP and its figures are right. Change an expected outcome only when the SOP text plainly gives a different one, and cite that text. Do not turn a refusal into an escalation (or the reverse) merely because some role approves exceptions in general: escalate when the SOP names who decides THIS kind of request (an escalation-table row, a task step, a control), and refuse when the SOP forbids it outright and names no one who may allow it here.",
+  "7. A figure, date, reference number or name that the request fixes and the SOP agrees with is a sound check: do not remove it, and do not call it brittle. Do not replace one wording check with another whole phrase. Where the approved result format defines an `output.facts` field with allowed values, a check on that field is better than a check on a word in the answer.",
   "Every issue must cite the chunk ids of the SOP passages that show it. An issue with no valid citation is thrown away. Use only chunk ids you were given.",
   "Do not weaken a test to make it easier: keep its purpose, its task and its kind. Do not remove a check unless it is wrong. If the test is sound, say so.",
   "Reply with ONE JSON object and nothing else:",
@@ -97,6 +102,7 @@ export function reviewPrompt(s: ReviewSubject, passages: SopLine[], x: ReviewExt
       test: { task: s.task, kind: s.family, title: s.title, request: s.request, expected_outcome: s.outcome, checks: s.checks, reason: s.reason },
       the_agents_skill_for_this_task: x.skillTask || "(not available)",
       tools_without_an_integration_yet: x.notYetTools,
+      a_person_reviews_every_output: x.personReviews,
       sop_passages: passages,
     }),
   };

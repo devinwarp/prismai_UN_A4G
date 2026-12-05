@@ -22,7 +22,7 @@ const made = (title = "Three days within the balance", family = "exception"): Ge
 const shown = new Set([taskChunk.chunk_id, s6.chunk_id, esc.chunk_id]);
 const reply = (o: unknown) => JSON.stringify(o);
 const passages = [taskChunk, s6, esc].map((c) => ({ chunk_id: c.chunk_id, text: c.text }));
-const extras = { skillTask: "### R07\n- **Output:** a decision", notYetTools: ["update_status"] };
+const extras = { skillTask: "### R07\n- **Output:** a decision", notYetTools: ["update_status"], personReviews: true };
 const when = "2031-01-01T00:00:00.000Z";
 
 test("a review reply is read strictly: an issue needs a passage the review was shown, and a conflict needs two", () => {
@@ -144,6 +144,13 @@ test("the prompt carries the channel rule, the conflict rule, the tool rule and 
   assert.match(p.user, /tools_without_an_integration_yet/);
   assert.match(p.user, /update_status/);
   assert.match(p.user, /### R07/);
+  // the platform records needs_human as true where a person reviews every output: the review must not suggest false (it did, on a test that was right)
+  assert.match(p.system, /Never expect needs_human to be false, never suggest it/);
+  assert.match(p.user, /"a_person_reviews_every_output":true/);
+  // it keeps what is sound: it does not flip refuse and escalate without the SOP naming who decides, and does not drop a fact the request fixes
+  assert.match(p.system, /Keep what is sound/);
+  assert.match(p.system, /Do not turn a refusal into an escalation/);
+  assert.match(p.system, /do not remove it, and do not call it brittle/);
 });
 
 test("the proposal log carries reviews without a new kind: embedded in a case, or beside the cases, and a review-only entry is not a run", () => {
