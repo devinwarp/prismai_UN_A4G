@@ -55,9 +55,10 @@ export function checkBudget(i: { jobCalls: number; dayCalls: number; planned: nu
 }
 
 /** The calls a whole run is expected to need, so a run that cannot finish within its limit is refused at the start rather than stopped halfway.
- * pilot: one call per test. tune: the baseline plus, for each further round, the tuning call and one call per test. certify: every test, every repetition. */
+ * pilot: one call per test. tune: the baseline plus, for each further round, the tuning call and one call per test. certify: every test, every repetition.
+ * Every mode adds the query plan of each test (retrieval-plan.ts): one cheap call per test, made once and kept for the rounds and repetitions that follow. */
 export function plannedRunCalls(mode: "pilot" | "tune" | "certify", tests: number, rounds: number, reps = 1): number {
-  if (mode === "pilot") return tests;
-  if (mode === "certify") return tests * reps;
-  return tests + Math.max(0, rounds - 1) * (tests + 1);
+  if (mode === "pilot") return tests + tests;
+  if (mode === "certify") return tests * reps + tests;
+  return tests + Math.max(0, rounds - 1) * (tests + 1) + tests;
 }

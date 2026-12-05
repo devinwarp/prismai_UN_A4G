@@ -30,9 +30,9 @@ test("a person can raise the limits of a run, up to a ceiling, and never lower t
   assert.ok(!raisedLimits(base, { run: -4 }).ok);
 });
 
-test("the run the screen refused (a tuning run of 49 tests and 5 rounds) fits under the limit it asks for", () => {
+test("the run the screen refused (a tuning run of 49 tests and 5 rounds) fits under the limit it asks for, with the query plans counted", () => {
   const need = plannedRunCalls("tune", 49, 5);
-  assert.equal(need, 249);
+  assert.equal(need, 249 + 49, "the screen said 249 before the query plan of each test was counted");
   assert.ok(need > DEFAULT_RUN_CALLS && need <= MAX_RUN_CALLS);
   const r = raisedLimits(base, { run: need, day: need });
   assert.ok(r.ok && r.limits.run >= need);
