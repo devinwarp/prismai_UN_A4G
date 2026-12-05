@@ -102,7 +102,7 @@ export async function POST(request: Request, { params }: Ctx) {
       const task = String((c.input as { task?: string }).task ?? "");
       const bt = buildSopScenario(need.sopId, sop, task, used);
       if (!bt.ok) return;
-      items.push({ case: c, ctx: bt.ctx, passages: reviewPassages(sop.chunks, task, String((c.input as { request?: string }).request ?? "")), extras: { skillTask: taskSection(sop.skill?.markdown ?? "", task), notYetTools: notYet } });
+      items.push({ case: c, ctx: bt.ctx, passages: reviewPassages(sop.chunks, task, String((c.input as { request?: string }).request ?? "")), extras: { skillTask: taskSection(sop.skill?.markdown ?? "", task), notYetTools: notYet, personReviews: Object.values(bt.ctx.scenario.risk).some(Boolean) } });
       at.push(i);
     });
     const m = await metered(() => reviewBatch(defaultChat(model), items, { mode, model, by: `${actor} (review agent)`, now: new Date().toISOString(), concurrency: 5, deadline: started + budgetMs }));
