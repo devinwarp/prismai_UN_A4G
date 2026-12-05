@@ -293,7 +293,7 @@ export async function POST(request: Request, { params }: Ctx) {
         const only = Array.isArray(b.case_ids) ? new Set(b.case_ids.filter((x): x is string => typeof x === "string")) : null;
         const approvedBp = (caseId: string) => tstate.blueprints.find((x) => x.status === "active" && x.gen?.case_id === caseId);
         // the tests of the current skill that have not been reviewed yet (all of them with `force`), 40 at a time; an authority test is not reviewed
-        const targets = gstate.proposals.filter((p) => p.case.input.kind === "sop" && p.case.input.context_hash === sop.hash && p.case.family !== "authority"
+        const targets = gstate.proposals.filter((p) => p.case.input.kind === "sop" && p.case.input.context_hash === sop.hash && p.case.family !== "authority" && p.case.expect.outcome === "produce"
           && (p.status === "proposed" || (p.status === "accepted" && !!approvedBp(p.case.id))) && (!only || only.has(p.case.id)) && (b.force === true || !p.review || p.review.verdict === "unreviewed")).slice(0, 40);
         if (!targets.length) return NextResponse.json({ ok: true, reviewed: 0, review: null, created_ids: [], replaced_approved: [], held: [], remaining: 0 });
         const rv = await reviewCases(targets.map((p) => p.case), "correct", 235_000);
@@ -314,7 +314,7 @@ export async function POST(request: Request, { params }: Ctx) {
         if (fail) return fail;
         const held = [...reviews.map((r) => ({ id: r.case_id, review: r.review })), ...created.map((c) => ({ id: c.id, review: c.review! }))].filter((r) => isHeld(r.review))
           .map((r) => { const p = targets.find((t) => t.case.id === r.id)?.case ?? created.find((c) => c.id === r.id)!; return { id: r.id, task: String((p.input as { task?: string }).task ?? ""), title: p.title.replace(/^\s*\[[^\]]*\]\s*/, "").slice(0, 120), verdict: r.review.verdict, reason: heldReason(r.review), question: r.review.conflict?.question ?? null }; });
-        const left = gstate.proposals.filter((p) => p.case.input.kind === "sop" && p.case.input.context_hash === sop.hash && p.case.family !== "authority" && (p.status === "proposed" || (p.status === "accepted" && !!approvedBp(p.case.id))) && (!p.review || p.review.verdict === "unreviewed")).length - targets.length;
+        const left = gstate.proposals.filter((p) => p.case.input.kind === "sop" && p.case.input.context_hash === sop.hash && p.case.family !== "authority" && p.case.expect.outcome === "produce" && (p.status === "proposed" || (p.status === "accepted" && !!approvedBp(p.case.id))) && (!p.review || p.review.verdict === "unreviewed")).length - targets.length;
         return NextResponse.json({ ok: true, reviewed: targets.length, review: rv.summary, created_ids: created.map((c) => c.id), replaced_approved: replaced, held, remaining: Math.max(0, left) });
       } finally { running.delete(key); }
     }

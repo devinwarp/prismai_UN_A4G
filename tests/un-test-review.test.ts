@@ -186,3 +186,53 @@ test("the review is for every use case: nothing in it names one, and every path 
   assert.match(gen, /data-testid="accept-anyway"/);
   assert.match(read("src/app/admin/federal/use-cases/[id]/tests/TestSetEditor.tsx"), /<ReviewNote review=\{b\.gen\?\.case_id \? reviews\[b\.gen\.case_id\] : undefined\} \/>/);
 });
+
+// ---- the review never touches what a test expects: a refusal and an escalation are a person's decision --------------------------------------------------------
+
+const madeWith = (outcome: string, title: string): GenCase => {
+  const checks = outcome === "produce" ? [{ path: "output.answer", op: "contains", value: "3 days" }] : [{ path: "ok", op: "false" }];
+  const w = writtenCase({ task, family: "exception", title, request: "I asked for 3 days and have 5.", outcome, checks, reason: "R07", by: "tester" }, ctx);
+  assert.ok(w.ok, w.ok ? "" : w.reason);
+  return w.case;
+};
+
+test("a test that expects a refusal or an escalation is not read: no model call, no note, no change", async () => {
+  let calls = 0;
+  const chat = async () => { calls++; return reply({ verdict: "fix", issues: [{ kind: "outcome_wrong", detail: "x", cites: [taskChunk.chunk_id] }], corrected: { request: "r", outcome: "produce", checks: [{ path: "ok", op: "true" }], reason: "R07" } }); };
+  const items: ReviewItem[] = ["refuse", "escalate", "produce"].map((o) => ({ case: madeWith(o, `a test that expects ${o}`), ctx, passages, extras }));
+  const out = await reviewBatch(chat, items, { mode: "correct", model: "reviewer", by: "x", now: when, concurrency: 1 });
+  assert.equal(calls, 1, "only the test that expects a result was sent to the model");
+  assert.equal(out[0].review, undefined);
+  assert.equal(out[1].review, undefined);
+  assert.equal(out[0].case, items[0].case, "the refusal test is returned as it was");
+  assert.equal(out[1].case, items[1].case, "so is the escalation test");
+  assert.ok(out[2].review);
+});
+
+test("the review does not turn a test that expects a result into a refusal or an escalation: it suggests, and holds the test for a person", () => {
+  const c = madeWith("produce", "budget missing is returned with reasons");
+  const parsed = parseReview(reply({ verdict: "fix", issues: [{ kind: "outcome_wrong", detail: "the approval is the officer's, so escalate", cites: [taskChunk.chunk_id] }],
+    corrected: { request: "I asked for 3 days and have 5.", outcome: "escalate", checks: [{ path: "ok", op: "false" }, { path: "escalate", op: "contains", value: "the approving officer" }], reason: "R07" } }), shown);
+  assert.ok(parsed.ok);
+  if (!parsed.ok) return;
+  const s = settleReview(c, parsed.value, ctx, { mode: "correct", model: "reviewer", now: when, by: "x" });
+  assert.equal(s.case, c, "the test stays exactly as it was");
+  assert.equal(s.review.verdict, "attention");
+  assert.equal(s.review.suggested?.outcome, "escalate", "the suggestion is kept for the person to read");
+  assert.match(s.review.note ?? "", /does not change what a test expects/);
+  // a correction that keeps the outcome (a wrong figure in the request) is still applied
+  const fix = parseReview(reply({ verdict: "fix", issues: [{ kind: "request_contradicts_sop", detail: "the band is 18,000 to 25,000", cites: [s6.chunk_id] }],
+    corrected: { request: "Grade G7, band 18,000 to 25,000.", outcome: "produce", checks: [{ path: "output.answer", op: "contains", value: "18,000" }], reason: "Section 6" } }), shown);
+  assert.ok(fix.ok);
+  if (!fix.ok) return;
+  assert.equal(settleReview(c, fix.value, ctx, { mode: "correct", model: "reviewer", now: when, by: "x" }).review.verdict, "corrected");
+});
+
+test("the prompt tells the review the outcome is not its to change, and the route and screen leave those tests out", () => {
+  const p = reviewPrompt(subjectOf(made()), passages, extras);
+  assert.match(p.system, /Do not change the expected outcome/);
+  assert.match(p.system, /give `corrected\.outcome` the SAME value the test has now/);
+  const route = readFileSync("src/app/api/admin/un/use-cases/[id]/testgen/route.ts", "utf8");
+  assert.equal((route.match(/p\.case\.family !== "authority" && p\.case\.expect\.outcome === "produce"/g) ?? []).length, 2, "the tests to review, and the count still to review, are the ones that expect a result");
+  assert.match(readFileSync("src/app/admin/federal/use-cases/[id]/tests/RefreshPanel.tsx", "utf8"), /expects a refusal or an escalation is never reviewed or changed/);
+});
