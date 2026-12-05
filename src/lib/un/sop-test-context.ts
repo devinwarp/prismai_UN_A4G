@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { searchChunks } from "@/lib/un/kb";
+import { referencedChunks, retrieveTaskPassages, type ChunkLike, type Planner } from "./retrieval-plan";
 import { chunkSop, loadSop, searchSopRequired, skillFromChunks, type ContractMap, type SkillFile, type SopChunk } from "@/lib/un/sop-kb";
 import { contractOf, type OutputContract } from "./output-contract";
 import type { UnUseCaseState } from "@/lib/un/model";
@@ -40,21 +41,26 @@ export function taskPassages(chunks: SopChunk[], task: ProfileTask, request = ""
   const taskChunk = chunks.find((c) => c.chunk_id.endsWith(`#${task.id}`));
   const hits = searchChunks(chunks, `${task.title} ${request.slice(0, 4000)}`, { k: 8 });
   const policy = chunks.filter((c) => c.topics.includes("controls") || c.topics.includes("escalation")).slice(0, 4);
-  const passages = [...(taskChunk ? [taskChunk] : []), ...hits.map((h) => h.chunk), ...policy, ...chunks.slice(0, 3)];
-  return [...new Map(passages.map((c) => [c.chunk_id, c])).values()].slice(0, 12)
+  // what the task's passage and the best hits refer to ("section 6", "T11") comes with them: a rule in a table is not missed because the request never used its words
+  const refs = referencedChunks(chunks, [taskChunk?.text ?? "", ...hits.slice(0, 3).map((h) => h.chunk.text)], new Set(taskChunk ? [taskChunk.chunk_id] : []));
+  const passages = [...(taskChunk ? [taskChunk] : []), ...refs, ...hits.map((h) => h.chunk), ...policy, ...chunks.slice(0, 3)];
+  return [...new Map(passages.map((c) => [c.chunk_id, c])).values()].slice(0, 14)
     .map((c) => ({ chunk_id: c.chunk_id, text: c.text.slice(0, 2400) }));
 }
 
 /** The passages the SOP pilot gives its agent for one case. Retrieval is by vectors and is REQUIRED: if the knowledge base is not vectorised and current, or the
  * query cannot be embedded, this throws and the step stops (searchSopRequired). It never falls back to keyword search. The SOP's chunks must already be loaded
  * (loadAttachedSop does that). Same selection as taskPassages: the task's own passage, the best hits, the controls and escalation, the opening of the SOP. */
-export async function taskPassagesRequired(sopId: string, task: ProfileTask, request = ""): Promise<SopLine[]> {
-  const loaded = loadSop(sopId).chunks;
-  const taskChunk = loaded.find((c) => c.chunk_id.endsWith(`#${task.id}`));
-  const hits = (await searchSopRequired(sopId, `${task.title} ${request.slice(0, 4000)}`, { k: 8 })).hits.map((h) => h.chunk);
-  const policy = loaded.filter((c) => c.topics.includes("controls") || c.topics.includes("escalation")).slice(0, 4);
-  const passages = [...(taskChunk ? [taskChunk] : []), ...hits, ...policy, ...loaded.slice(0, 3)];
-  return [...new Map(passages.map((c) => [c.chunk_id, c])).values()].slice(0, 12).map((c) => ({ chunk_id: c.chunk_id, text: c.text.slice(0, 2400) }));
+export async function taskRetrievalRequired(sopId: string, task: ProfileTask, request = "", plan?: Planner, scope?: string) {
+  return retrieveTaskPassages({
+    chunks: loadSop(sopId).chunks, task, request, plan, scope: scope ?? sopId,
+    search: async (query, k) => (await searchSopRequired(sopId, query, { k })).hits.map((h) => h.chunk as unknown as ChunkLike),
+  });
+}
+
+/** The passages only, for a caller that does not need to know what the query plan did. */
+export async function taskPassagesRequired(sopId: string, task: ProfileTask, request = "", plan?: Planner, scope?: string): Promise<SopLine[]> {
+  return (await taskRetrievalRequired(sopId, task, request, plan, scope)).passages;
 }
 
 export function requiredSopTests(context: SopTestContext): Blueprint[] {

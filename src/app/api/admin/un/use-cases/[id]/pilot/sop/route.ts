@@ -23,7 +23,8 @@ import { pilotOrder } from "@/lib/un/sop-pilot-order";
 import { shortList, shortTasks } from "@/lib/un/sop-pilot-short";
 import { buildSopPilotReport } from "@/lib/un/sop-pilot-report";
 import { changeSopPilot, daySpentCalls, listSopPilots, readSopPilot, startSopPilot, type PilotScope } from "@/lib/un/sop-pilot-store";
-import { taskPassagesRequired } from "@/lib/un/sop-test-context";
+import { taskRetrievalRequired } from "@/lib/un/sop-test-context";
+import type { Planner } from "@/lib/un/retrieval-plan";
 import { loadAttachment } from "@/lib/un/sop-version-store";
 import { loadTestLog, requiredFor } from "@/lib/un/test-set-store";
 import { inForce, replayTestSet, verifyTest } from "@/lib/un/test-sets";
@@ -207,13 +208,16 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
       }
     } else {
       // every case settles before a failure is raised, so a call still in flight is metered too
+      // the query plan: one cheap call per case (kept for its repeats), by the same model as the agent, so what the agent is shown does not depend on the words of the request alone
+      const planner: Planner = ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: 20_000, maxTokens: 500, seed: 11 });
       const m = await metered(() => settleAll(batch.map(async ({ test, rep }) => {
         const task = tasks.get(test.input.task);
         if (!task) throw new Error("The task is no longer assigned");
         // an authority test is blocked before inference (runSopCase) and needs no passages; every other case retrieves by vectors, which is required
         const blocked = !allowedTasks.has(test.input.requested_task) || test.input.requested_task !== test.input.task;
-        const passages = blocked ? [] : await taskPassagesRequired(suite.sopId, task, test.input.request);
-        return runSopCase(test, { profile: scope.profile, task: task.title, passages, skill: suite.skill.markdown, instructions: instructionsFor(round.instructions, task.id), allowedTasks, humanRelease: humanRelease(task), contract: contractFor(task.id) },
+        const retrieved = blocked ? null : await taskRetrievalRequired(suite.sopId, task, test.input.request, planner, suite.context.hash);
+        const passages = retrieved?.passages ?? [];
+        return runSopCase(test, { profile: scope.profile, task: task.title, passages, retrieval: retrieved?.plan, skill: suite.skill.markdown, instructions: instructionsFor(round.instructions, task.id), allowedTasks, humanRelease: humanRelease(task), contract: contractFor(task.id) },
           ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: CASE_TIMEOUT_MS, maxTokens: 8192, seed: 11, ...(endpoint ?? {}) }), rep);
       })), keep);
       usage = spend = m.usage;

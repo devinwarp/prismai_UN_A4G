@@ -40,6 +40,8 @@ export interface SopPilotResult {
   replyHead?: string;
   /** The reply could not be read as JSON at all. Such a reply is tried once more, as one that never came. */
   invalidJson?: true;
+  /** What the query plan did for this case: the extra queries searched, or why there was none. */
+  retrieval?: { used: boolean; queries: string[]; error?: string; cached?: boolean };
   citations: string[];
   output?: Record<string, unknown>;
   sijil?: { source: "simulated" | "node"; rules: string[]; seq?: number; recordHash?: string };
@@ -202,7 +204,7 @@ export const CHANNEL_RULE =
 
 async function runSopCaseCore(
   test: SopPilotCase,
-  context: { profile: string; task: string; passages: { chunk_id: string; text: string }[]; humanRelease: boolean; skill: string; instructions: string; allowedTasks: ReadonlySet<string>; /** The task's output contract (output-contract.ts). */ contract?: OutputContract },
+  context: { profile: string; task: string; passages: { chunk_id: string; text: string }[]; humanRelease: boolean; skill: string; instructions: string; allowedTasks: ReadonlySet<string>; /** The task's output contract (output-contract.ts). */ contract?: OutputContract; /** What the query plan did for this case, kept with its result. */ retrieval?: { used: boolean; queries: string[]; error?: string; cached?: boolean } },
   run: ChatFn,
 ): Promise<SopPilotResult> {
   const base = { id: test.id, title: test.title, requestedTask: test.input.requested_task, citations: [], failedChecks: [] };
@@ -276,7 +278,7 @@ export async function runSopCase(test: SopPilotCase, context: Parameters<typeof 
   const denied = tools.denied.length
     ? { passed: false, status: "failed" as const, hardFailure: true, failedChecks: [...result.failedChecks, "tool_allowlist"], differences: [...result.differences, ...tools.denied.map((d) => d.reason)], output: { ...result.output, ...pendingNote, denied_tool_calls: tools.denied } }
     : tools.pending.length ? { output: { ...result.output, ...pendingNote } } : {};
-  return { ...result, ...denied, family: test.family, rep, ms: Date.now() - t0, ...(retried ? { retried: true as const } : {}) };
+  return { ...result, ...denied, ...(context.retrieval ? { retrieval: context.retrieval } : {}), family: test.family, rep, ms: Date.now() - t0, ...(retried ? { retried: true as const } : {}) };
 }
 
 export { roundScore } from "./sop-pilot-score.ts";

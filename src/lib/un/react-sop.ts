@@ -1,6 +1,7 @@
 import { SijilBlockedError } from "../llm.ts";
 import { bestSentence, type Chunk, type Hit } from "./kb.ts";
-import { loadSop, searchSopForAgent, type SopChunk } from "./sop-kb.ts";
+import { loadSop, type SopChunk } from "./sop-kb.ts";
+import { retrieveForAgent } from "./retrieval-plan.ts";
 import { DEFAULT_REACT_CONFIG, termRegex, type GlossaryEntry, type ReactConfig, type RouteKind, type RouteRule } from "./react-config.ts";
 import { simulatedGate, type CallDecision } from "./sijil-calls.ts";
 
@@ -261,7 +262,7 @@ export interface ReactOptions {
 }
 
 export async function reactAnswer(sopId: string, question: string, opts: ReactOptions = {}): Promise<ReactResult> {
-  const retrieve: Retrieve = opts.retrieve ?? (async (q, kind) => (await searchSopForAgent(sopId, q, { k: 5, kind })).hits);
+  const retrieve: Retrieve = opts.retrieve ?? (async (q, kind) => retrieveForAgent(sopId, q, { k: 5, kind }));
   const cfg = opts.config ?? DEFAULT_REACT_CONFIG;
   const reason = opts.reasoner ?? makeRuleReasoner(cfg);
   const max = opts.maxSteps ?? cfg.maxSteps;
