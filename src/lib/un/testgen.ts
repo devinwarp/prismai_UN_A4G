@@ -4,6 +4,7 @@ import { assertionProblem, contractPrompt, type OutputContract } from "./output-
 import type { Blueprint, Family, GenSpec } from "./test-derive.ts";
 import { appendEntry, verifyChain, type ChainEntry } from "./tuning.ts";
 import { normaliseChecks, type FocusFamily } from "./testgen-focus.ts";
+import type { CaseReview } from "./test-review-types.ts";
 export { FOCUS_FAMILIES, gapFamily, gapTargets, type FocusFamily } from "./testgen-focus.ts";
 
 // AI test-case generator, first slice. Pure: no I/O. The model call is injected (a ChatFn, as in goal-judge.ts).
@@ -136,6 +137,8 @@ export interface GenCase {
   repaired?: true;
   /** Set when the case was adopted from the shared library (library.ts) rather than written for this profile. */
   adopted_from?: { entry: string; case: string; country: string; entity: string };
+  /** What the test review agent found when the case was proposed (test-review.ts). A later review of the same case is kept on the proposal. */
+  review?: CaseReview;
 }
 
 /** `round: 2` marks a rejection by the repair call (the case failed again); absent means the first round (and old entries). */
@@ -566,7 +569,7 @@ export function acceptedBlueprint(blueprints: Blueprint[], caseId: string): Blue
   return blueprints.find((b) => b.status === "active" && (b.gen?.case_id === caseId || b.slot === slotOf(caseId)));
 }
 
-export interface Proposal { case: GenCase; status: "proposed" | "accepted" | "rejected"; reject_reason?: string; by?: string; /** the last change */ at: string; /** when the generator proposed it */ generated_at: string }
+export interface Proposal { case: GenCase; /** the latest review of the case: the one it was proposed with, or a later one */ review?: CaseReview; status: "proposed" | "accepted" | "rejected"; reject_reason?: string; by?: string; /** the last change */ at: string; /** when the generator proposed it */ generated_at: string }
 /** A person's ruling on a generated case that a pilot disputed: the expectation was wrong (the test is retired and does not count
  * against the agent) or the agent was wrong (a confirmed failure). */
 export const RULINGS = ["expectation_wrong", "agent_wrong"] as const;
@@ -597,7 +600,14 @@ export function replayGen(entries: GenEntry[], blueprints: Blueprint[]): GenStat
       }
     } else if (e.kind === "generated") {
       const cases = Array.isArray(p.cases) ? (p.cases as GenCase[]) : [];
-      for (const c of cases) if (!s.proposals.some((x) => x.case.id === c.id)) s.proposals.push({ case: c, status: "proposed", by: e.actor, at: e.at, generated_at: e.at });
+      for (const c of cases) if (!s.proposals.some((x) => x.case.id === c.id)) s.proposals.push({ case: c, ...(c.review ? { review: c.review } : {}), status: "proposed", by: e.actor, at: e.at, generated_at: e.at });
+      // the review of cases already in the log: kept on the proposal, the latest one wins
+      for (const r of Array.isArray(p.reviews) ? (p.reviews as { case_id?: unknown; review?: CaseReview }[]) : []) {
+        const x = typeof r?.case_id === "string" ? s.proposals.find((q) => q.case.id === r.case_id) : undefined;
+        if (x && r.review) x.review = r.review;
+      }
+      // an entry that only records reviews (and the corrected cases they wrote) is not a generator run: it does not count for the cooldown or the run list
+      if (p.review_run === true) continue;
       s.runs.push({ at: e.at, by: e.actor, model: String(p.model ?? ""), cases: cases.length, rejected: (p.rejected as Rejection[]) ?? [], gaps: (p.gaps as CoverageGap[]) ?? [], refused: typeof p.refused === "string" ? p.refused : null, prompt_hash: String(p.prompt_hash ?? ""), scenario_id: String(p.scenario_id ?? ""), ...(typeof p.calls === "number" ? { calls: p.calls } : {}), repair: isObj(p.repair) ? (p.repair as unknown as RepairInfo) : null });
     } else if (e.kind === "rejected") {
       const x = s.proposals.find((q) => q.case.id === p.case_id);

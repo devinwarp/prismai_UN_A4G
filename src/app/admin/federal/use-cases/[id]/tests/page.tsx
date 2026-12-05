@@ -81,6 +81,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
             mayApprove={mayApprove}
             userId={user.id}
             mayPropose={mayPropose}
+            reviews={Object.fromEntries(gen.proposals.filter((p) => p.review).map((p) => [p.case.id, p.review!]))}
           />
           <TestgenPanel
             key={`gen-${current.name}`}

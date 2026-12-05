@@ -58,6 +58,36 @@ export function RefreshPanel({ useCaseId, profile, mayPropose, mayEdit }: { useC
 
   const list = (xs: unknown, label: string): string[] => (Array.isArray(xs) && xs.length ? [`${label} (${xs.length}):`, ...xs.slice(0, 12).map((x) => `  · ${typeof x === "string" ? x : `${(x as { task?: string }).task ?? ""} ${(x as { title?: string }).title ?? ""}${(x as { problem?: string }).problem ? `: ${(x as { problem?: string }).problem}` : ""}`}`)] : []);
 
+  /**
+   * The test review agent over the tests of the current skill: it reads each against the SOP, rewrites one that is wrong as a new proposal, and holds one where the SOP conflicts with itself. Then the
+   * rewritten tests are accepted and the tests they replace are retired, as in Refresh all. A held test is not accepted: a person decides it. Forty tests a click; press again for the rest.
+   */
+  async function reviewAll(force: boolean) {
+    if (!window.confirm("Have the review agent read the tests against the SOP? A test that is wrong is rewritten as a new proposal, accepted into the test set, and the test it replaces is retired. A test where the SOP conflicts with itself is held for a person. The set then needs approving again.")) return;
+    setBusy("review"); setNotes([]);
+    const said: string[] = [];
+    const a = await call({ action: "review_apply", force });
+    if (!a.ok) { setBusy(null); setNotes([`✕ The review failed: ${String(a.d.error ?? "the request failed")}`]); return; }
+    const s = (a.d.review ?? null) as { ok: number; corrected: number; conflict: number; attention: number; unreviewed: number } | null;
+    said.push(a.d.reviewed ? `✓ ${a.d.reviewed} tests read against the SOP: ${s?.ok ?? 0} sound, ${s?.corrected ?? 0} corrected, ${s?.conflict ?? 0} held for an SOP conflict, ${s?.attention ?? 0} held for attention${s?.unreviewed ? `, ${s.unreviewed} not reviewed (try again)` : ""}.` : "✓ Every test has been reviewed.");
+    const created = (a.d.created_ids as string[]) ?? [], replaced = (a.d.replaced_approved as string[]) ?? [];
+    if (created.length) {
+      const b = await call({ action: "accept_many", case_ids: created });
+      if (!b.ok) { setBusy(null); setNotes([...said, `✕ Accepting the corrected tests failed: ${String(b.d.error ?? "the request failed")}. They wait on the list below.`]); router.refresh(); await load(); return; }
+      said.push(`✓ ${b.d.accepted} corrected tests accepted into the test set.`, ...list(b.d.skipped, "Not accepted"));
+    }
+    if (replaced.length) {
+      const c = await call({ action: "retire_stale", reason: "Replaced by the test review: it was corrected against the SOP", ids: replaced, only: true });
+      if (!c.ok) { setBusy(null); setNotes([...said, `✕ Retiring the replaced tests failed: ${String(c.d.error ?? "the request failed")}`]); router.refresh(); await load(); return; }
+      said.push(`✓ ${c.d.retired} replaced tests retired.`, ...list(c.d.skipped, "Not retired"));
+    }
+    const held = (a.d.held as { task: string; title: string; reason: string; question: string | null }[]) ?? [];
+    if (held.length) said.push(`Held for a person (${held.length}):`, ...held.slice(0, 12).map((h) => `  · ${h.task} ${h.title}: ${h.reason}${h.question ? ` Question for a person: ${h.question}` : ""}`));
+    if (Number(a.d.remaining) > 0) said.push(`${a.d.remaining} more tests are still to be reviewed: press the button again.`);
+    if (created.length || replaced.length) said.push("The test set needs approving again by the governance approver.");
+    setBusy(null); setNotes(said); router.refresh(); await load();
+  }
+
   /** All three steps in one go: carry over, accept what was carried, retire only the tests that now have a replacement. It stops at the first failure and says what was done. */
   async function refreshAll() {
     if (!window.confirm(`Carry over the out-of-date tests, accept the new ones into the test set and retire the old ones that are replaced? The set then needs approving again. ${stale} tests will be carried over.`)) return;
@@ -206,6 +236,15 @@ export function RefreshPanel({ useCaseId, profile, mayPropose, mayEdit }: { useC
           </details>
         </>
       )}
+
+      <div className="mt-5 border-t border-line pt-4" data-testid="review-section">
+        <h3 className="text-base font-medium">Review the tests against the SOP</h3>
+        <p className="mt-1 max-w-[74ch] text-xs text-ink-soft">A review agent reads each test against the SOP, the skill and the approved output format. It finds a request whose figures the SOP contradicts, an expected outcome the SOP does not give, and wording checks that are too literal, and rewrites the test. Where two SOP passages disagree it does not choose: the test is held and the question is put to a person. Every new test is reviewed the same way when it is generated, carried over or uploaded.</p>
+        <p className="mt-2">
+          <button type="button" className={btnPrimary} disabled={!mayPropose || !mayEdit || !!busy} onClick={() => void reviewAll(false)} data-testid="review-all">{busy === "review" ? "Reviewing the tests…" : "Review all tests"}</button>
+          <span className="ms-2 text-xs text-ink-soft">Tests already reviewed are skipped.</span>
+        </p>
+      </div>
 
       <div className="mt-5 border-t border-line pt-4">
         <h3 className="text-base font-medium">Upload a file of tests</h3>

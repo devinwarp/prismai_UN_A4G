@@ -172,7 +172,7 @@ test("the Tests page offers the refresh as buttons and an upload, and the route 
   assert.match(readFileSync("src/app/admin/federal/use-cases/[id]/tests/page.tsx", "utf8"), /<RefreshPanel /);
   const route = readFileSync("src/app/api/admin/un/use-cases/[id]/testgen/route.ts", "utf8");
   for (const a of ["refresh_plan", "refresh_apply", "import_md", "accept_many", "retire_stale"]) assert.ok(route.includes(`"${a}"`), a);
-  assert.match(route, /act === "refresh_plan" \|\| act === "refresh_apply" \|\| act === "import_md" \? "scenario\.propose"/, "making proposals needs the propose permission");
+  assert.match(route, /act === "refresh_plan" \|\| act === "refresh_apply" \|\| act === "import_md" \|\| act === "review_apply" \? "scenario\.propose"/, "making proposals needs the propose permission");
   assert.doesNotMatch(route, /type: "approve"/, "nothing here approves the test set");
 });
 
@@ -234,7 +234,8 @@ test("one button does the three steps, touching only what it carried over: it ac
   assert.match(panel, /action: "refresh_apply"/);
   assert.match(panel, /action: "accept_many", case_ids: created/, "it accepts the proposals it just made, not every waiting one");
   assert.match(panel, /action: "retire_stale", reason, ids: replaced, only: true/, "and retires only the tests that were replaced");
-  assert.ok(panel.indexOf('action: "refresh_apply"') < panel.indexOf('action: "accept_many", case_ids: created') && panel.indexOf('action: "accept_many", case_ids: created') < panel.indexOf('action: "retire_stale", reason, ids: replaced'), "carry, then accept, then retire");
+  const all = panel.slice(panel.indexOf("async function refreshAll"));
+  assert.ok(all.indexOf('action: "refresh_apply"') < all.indexOf('action: "accept_many", case_ids: created') && all.indexOf('action: "accept_many", case_ids: created') < all.indexOf('action: "retire_stale", reason, ids: replaced'), "carry, then accept, then retire");
   const route = readFileSync("src/app/api/admin/un/use-cases/[id]/testgen/route.ts", "utf8");
   assert.match(route, /created_ids: toWrite\.map/);
   assert.match(route, /replaced_approved: replacedApproved/);
