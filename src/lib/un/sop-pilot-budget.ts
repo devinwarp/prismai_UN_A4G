@@ -17,6 +17,30 @@ export const limitsFromEnv = (env: Record<string, string | undefined> = process.
   day: positive(env.SOP_PILOT_DAILY_CALLS, DEFAULT_DAY_CALLS),
 });
 
+/** The most a person may raise a limit to. Past these the run has to be split, or the host sets the environment variables: a spending control with no ceiling is not one. */
+export const MAX_RUN_CALLS = 2000;
+export const MAX_DAY_CALLS = 6000;
+
+/**
+ * The limits a run starts under when a person asks for more. Only a raise counts (a request below the limits in force keeps them), each has its ceiling, and the day's limit is never below
+ * the run's. `raised` says whether anything changed, so the run can say who raised it.
+ */
+export function raisedLimits(base: PilotLimits, ask: { run?: unknown; day?: unknown }): { ok: true; limits: PilotLimits; raised: boolean } | { ok: false; error: string } {
+  const take = (v: unknown, name: string, ceiling: number): number | null | string => {
+    if (v === undefined || v === null || v === "") return null;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1) return `The ${name} limit must be a whole number of calls.`;
+    if (n > ceiling) return `The ${name} limit cannot be raised above ${ceiling.toLocaleString("en-GB")} calls.`;
+    return n;
+  };
+  const run = take(ask.run, "per-run", MAX_RUN_CALLS), day = take(ask.day, "daily", MAX_DAY_CALLS);
+  if (typeof run === "string") return { ok: false, error: run };
+  if (typeof day === "string") return { ok: false, error: day };
+  const limits = { run: Math.max(base.run, run ?? 0), day: Math.max(base.day, day ?? 0) };
+  if (limits.day < limits.run) limits.day = limits.run;
+  return { ok: true, limits, raised: limits.run !== base.run || limits.day !== base.day };
+}
+
 export type BudgetCheck = { ok: true } | { ok: false; scope: "run" | "day"; message: string };
 
 /** May `planned` more calls be made? `jobCalls` is what this run has made; `dayCalls` is what every run of the use case has made today (this run included). */

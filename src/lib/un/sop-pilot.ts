@@ -98,6 +98,8 @@ export interface SopPilotJob {
   /** Model calls this run has made, and the limits it runs under. */
   calls?: number;
   limits?: { run: number; day: number };
+  /** Set when a person raised the limits above the ones in force when the run started: who, when, and what they were. */
+  limitsRaised?: { by: string; at: string; from: { run: number; day: number } };
   usage?: { calls: number; prompt_tokens: number; completion_tokens: number };
   /** The full meter of the run (per model), and the time the run spent working: what the cost ledger prices. */
   meter?: UsageSnapshot;
