@@ -22,12 +22,13 @@ import { AgentLine } from "./AgentLine";
 import { GeneratedCases } from "./GeneratedCases";
 import { GoalReview } from "./GoalReview";
 import { RunAllPanel } from "./RunAllPanel";
-import type { JudgeTarget } from "@/lib/un/run-all";
+import { isSettled, type JudgeTarget } from "@/lib/un/run-all";
 import { RunPilot } from "./PilotControls";
 import { CostSection } from "../CostSection";
 import { ToolListNotice } from "../ToolListNotice";
 import { loadTestLog, requiredFor } from "@/lib/un/test-set-store";
 import { replayTestSet } from "@/lib/un/test-sets";
+import { listSopPilots } from "@/lib/un/sop-pilot-store";
 import { loadParamLog } from "@/lib/un/verdict-param-store";
 import { replayParams } from "@/lib/un/verdict-params";
 import { approvedSopCases } from "@/lib/un/sop-pilot";
@@ -78,12 +79,20 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
   }))).flat();
   // what each job profile's latest report says about judging, for the master control (a profile with no report cannot be judged; a judged one waits for a person's approval)
   const judgeTargets: JudgeTarget[] = reference || profiles.length < 2 ? [] : await Promise.all(profiles.map(async (p): Promise<JudgeTarget> => {
+    // certified for the tests approved now (a recorded certify report, the same approved set): the master baseline, tuning and certify leave this profile out
+    const settled = await (async () => {
+      try {
+        const cert = (await listSopPilots({ orgId: profile.org_id!, useCaseId: id, profile: p.name }, 3)).find((j) => j.mode === "certify" && j.status === "certified" && !!j.reportId);
+        const set = replayTestSet(await loadTestLog(profile.org_id!, id, p.name));
+        return isSettled({ certified: cert ? { testHash: cert.testHash } : null, approvedHash: set.approved?.hash ?? null, draft: set.draft });
+      } catch { return false; }
+    })();
     try {
       const orig = (await loadPilots(profile.org_id!, id, p.name)).find((x) => !x.basis);
-      if (!orig) return { profile: p.name, pilotId: null, state: "no_report" };
+      if (!orig) return { profile: p.name, pilotId: null, state: "no_report", settled };
       const r = replayReviews(await loadReviewLog(profile.org_id!, id, p.name)).reviews[orig.id];
-      return { profile: p.name, pilotId: orig.id, state: !r ? "not_judged" : r.approved ? "approved" : "waiting_for_approval" };
-    } catch { return { profile: p.name, pilotId: null, state: "no_report" }; }
+      return { profile: p.name, pilotId: orig.id, state: !r ? "not_judged" : r.approved ? "approved" : "waiting_for_approval", settled };
+    } catch { return { profile: p.name, pilotId: null, state: "no_report", settled }; }
   }));
   const pilots = current ? await loadPilots(profile.org_id, id, current.name) : [];
   const last = pilots[0] ?? null;

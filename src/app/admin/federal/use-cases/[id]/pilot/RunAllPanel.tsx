@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { readReply } from "@/lib/un/http-reply";
-import { MODE_WORDS, planJudge, planResume, planRuns, startBody, type JudgeTarget, type Plan, type Probe, type ResumeProbe, type RunAllMode } from "@/lib/un/run-all";
+import { MODE_WORDS, planJudge, planResume, planRuns, SETTLED_WHY, startBody, type JudgeTarget, type Plan, type Probe, type ResumeProbe, type RunAllMode } from "@/lib/un/run-all";
 import { btnGhost, btnPrimary, card } from "../../../_components/ui";
 
 // One control for every job profile of the use case: plan first (which profiles are ready, what it costs, whether a limit has to be raised), then one confirmation. Each run is the
@@ -38,7 +38,10 @@ export function RunAllPanel({ useCaseId, profiles, judge, mayRun, mayTune, mayRa
         setResume(planResume(probes, mayRaise));
         return;
       }
+      // a profile certified for its current tests is left out of the baseline, tuning and certify: running them again would only spend calls and could change guidance the approved report rests on
+      const settled = new Set(judge.filter((t) => t.settled).map((t) => t.profile));
       const probes: Probe[] = await Promise.all(profiles.map(async (profile): Promise<Probe> => {
+        if (settled.has(profile)) return { profile, ok: false, reason: SETTLED_WHY };
         try {
           const r = await readReply<{ tests?: number; need?: number; limit_run?: number; limit_day?: number; day_calls?: number }>(await post(url, { action: "start", mode, profile, dry_run: true }), "It could not be started.");
           return r.ok ? { profile, ok: true, tests: r.body.tests ?? 0, need: r.body.need ?? 0, limit_run: r.body.limit_run ?? 0, limit_day: r.body.limit_day ?? 0, day_calls: r.body.day_calls ?? 0 } : { profile, ok: false, reason: r.message };

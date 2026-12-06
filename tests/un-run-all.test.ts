@@ -73,3 +73,21 @@ test("the dry run of a start comes before the limit check and starts nothing; th
   // generic: nothing here names a use case or a profile
   for (const f of ["src/lib/un/run-all.ts", "src/app/admin/federal/use-cases/[id]/pilot/RunAllPanel.tsx"]) assert.doesNotMatch(read(f), /UC\d{2}|Recruitment|Onboarding|Screening Analyst|HR Approving|Coordinator/, f);
 });
+
+test("a profile certified for the tests approved now is left out of the master baseline, tuning and certify; it comes back when its tests change", async () => {
+  const { isSettled, SETTLED_WHY } = await import("../src/lib/un/run-all.ts");
+  assert.equal(isSettled({ certified: { testHash: "h1" }, approvedHash: "h1", draft: false }), true, "certified for the set approved now");
+  assert.equal(isSettled({ certified: { testHash: "h1" }, approvedHash: "h2", draft: false }), false, "a new test or a top-up made the approved set a different one");
+  assert.equal(isSettled({ certified: { testHash: "h1" }, approvedHash: "h1", draft: true }), false, "a set that is being changed is not settled");
+  assert.equal(isSettled({ certified: null, approvedHash: "h1", draft: false }), false, "never certified");
+  assert.equal(isSettled({ certified: { testHash: "h1" }, approvedHash: null, draft: false }), false);
+  assert.match(SETTLED_WHY, /already certified for its current tests/);
+  assert.match(SETTLED_WHY, /Its own buttons still work/);
+  const panel = read("src/app/admin/federal/use-cases/[id]/pilot/RunAllPanel.tsx");
+  assert.match(panel, /const settled = new Set\(judge\.filter\(\(t\) => t\.settled\)\.map\(\(t\) => t\.profile\)\)/);
+  assert.match(panel, /if \(settled\.has\(profile\)\) return \{ profile, ok: false, reason: SETTLED_WHY \}/, "it is not asked, so it is never planned");
+  const page = read("src/app/admin/federal/use-cases/[id]/pilot/page.tsx");
+  assert.match(page, /j\.mode === "certify" && j\.status === "certified" && !!j\.reportId/);
+  assert.match(page, /isSettled\(\{ certified: cert \? \{ testHash: cert\.testHash \} : null, approvedHash: set\.approved\?\.hash \?\? null, draft: set\.draft \}\)/);
+  assert.doesNotMatch(read("src/lib/un/run-all.ts"), /UC\d{2}|Recruitment|Onboarding|Screening Analyst|HR Approving|Coordinator/);
+});
