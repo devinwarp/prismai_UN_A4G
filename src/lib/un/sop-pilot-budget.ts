@@ -72,3 +72,40 @@ export function callsStillNeeded(o: { mode: "pilot" | "tune" | "certify"; total:
   if (o.mode !== "tune") return rest;
   return rest + Math.max(0, o.limit - o.rounds) * (o.total * CALLS_PER_RUN + 1) + 1;
 }
+
+// ---- the goal judge -------------------------------------------------------------------------------
+// The judge makes one model call per judged test, and one more when its reply cannot be read (goal-judge.ts). Those calls were not counted: the daily
+// figure only added up Pilot runs, and a judging pass was never checked against a limit. They count now, in the same figure and under the same limits.
+
+/** The most calls judging one test makes: the call, and the second one when the reply could not be read. */
+export const JUDGE_CALLS_PER_TEST = 2;
+
+/** The calls a judging pass of `tests` judged tests may make, counted at the most so a pass that could pass its limit is refused before it starts. */
+export const plannedJudgeCalls = (tests: number): number => Math.max(0, tests) * JUDGE_CALLS_PER_TEST;
+
+/** The model calls the judge actually made, read from the judgments a "judged" review entry kept (each carries the calls it used). Entries before `since` and other kinds are left out. */
+export function judgeCallsSince(entries: { kind: string; at: string; payload: unknown }[], since: number): number {
+  let n = 0;
+  for (const e of entries) {
+    if (e.kind !== "judged" || !(Date.parse(e.at) >= since)) continue;
+    const judgments = (e.payload as { judgments?: { usage?: { total?: { calls?: unknown } } }[] } | null)?.judgments;
+    for (const j of Array.isArray(judgments) ? judgments : []) n += Number(j?.usage?.total?.calls) || 0;
+  }
+  return n;
+}
+
+/** The limits in force for a use case today: the ones the host sets, or higher where a person raised them for a run that started today (a raise belongs to its run, and judging follows the day). */
+export function limitsToday(base: PilotLimits, jobs: { limits?: PilotLimits }[]): PilotLimits {
+  return jobs.reduce<PilotLimits>((l, j) => ({ run: Math.max(l.run, Number(j.limits?.run) || 0), day: Math.max(l.day, Number(j.limits?.day) || 0) }), base);
+}
+
+/** May a judging pass of `planned` calls start? Refused when it alone is over the per-run limit, or when it would take the day's calls (Pilot runs and judging) over the day's limit. */
+export function checkJudgeBudget(i: { dayCalls: number; planned: number; limits: PilotLimits }): BudgetCheck {
+  if (i.planned > i.limits.run) {
+    return { ok: false, scope: "run", message: `Judging needs up to ${i.planned} model calls, more than the limit of ${i.limits.run} for one run. Raise the limit with the button on the Pilot page, then judge again.` };
+  }
+  if (i.dayCalls + i.planned > i.limits.day) {
+    return { ok: false, scope: "day", message: `This use case has made ${i.dayCalls} of its ${i.limits.day} model calls today and judging needs up to ${i.planned} more. It can continue tomorrow, or raise the limit with the button on the Pilot page.` };
+  }
+  return { ok: true };
+}
