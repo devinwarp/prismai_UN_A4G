@@ -52,7 +52,7 @@ test("judging covers the profiles with a report that was not judged, and leaves 
   assert.match(plan.rows[2].reason ?? "", /waiting for a person to approve/);
   assert.match(plan.rows[3].reason ?? "", /approved/);
   assert.equal(plan.total, 0, "a judgment is not a pilot run");
-  assert.deepEqual(Object.keys(MODE_WORDS).sort(), ["certify", "judge", "pilot", "tune"]);
+  assert.deepEqual(Object.keys(MODE_WORDS).sort(), ["certify", "judge", "pilot", "resume", "tune"]);
 });
 
 test("the dry run of a start comes before the limit check and starts nothing; the page shows the master control for an SOP use case with more than one profile; the panel plans, then confirms, then starts each profile the ordinary way", () => {

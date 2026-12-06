@@ -349,9 +349,9 @@ export async function POST(request: Request, { params }: Ctx) {
   const body = await request.json().catch(() => null);
   const profile = typeof body?.profile === "string" ? body.profile.trim() : "";
   if (!profile || profile.length > 120) return bad("Select a job profile.");
-  if (!["start", "step", "stop", "drive", "rescore", "topup", "continue"].includes(body?.action)) return bad("Unknown Pilot action.");
+  if (!["start", "step", "stop", "drive", "rescore", "topup", "continue", "resume_plan"].includes(body?.action)) return bad("Unknown Pilot action.");
   if (body.action === "start" && !["pilot", "tune", "certify"].includes(body.mode)) return bad("Select a Pilot mode.");
-  if (body.action !== "start" && (typeof body.job_id !== "string" || !isUuid(body.job_id))) return bad("Select a Pilot run.");
+  if (body.action !== "start" && body.action !== "resume_plan" && (typeof body.job_id !== "string" || !isUuid(body.job_id))) return bad("Select a Pilot run.");
   const scope = { orgId: who.org_id!, useCaseId: id, profile };
   // a server-side driver keeps the run going when the tab is closed; the session of this request is handed on to the next invocation
   const origin = new URL(request.url);
@@ -360,11 +360,31 @@ export async function POST(request: Request, { params }: Ctx) {
     await fetch(`${origin.origin}${origin.pathname}`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ action: "drive", profile, job_id: jobId }) }).catch(() => {});
   }));
   try {
-    const row = await readSopPilot(scope, body.action === "start" ? undefined : body.job_id);
+    const row = await readSopPilot(scope, body.action === "start" || body.action === "resume_plan" ? undefined : body.job_id);
+    // the resume plan reads the LATEST run of the profile, and says so when there is none
+    if (body.action === "resume_plan" && !row) return NextResponse.json({ ok: true, state: "no_run" });
     if (body.action !== "start" && !row) return notFound();
     const mode = body.action === "start" ? body.mode : row!.job.mode;
     const permission = who.decide(mode === "tune" ? "tuning.run" : "pilot.run");
     if (!permission.ok) return forbidden(permission.reason);
+
+    if (body.action === "resume_plan") {
+      // Where the latest run of this profile stands and whether a resume could work: a run still moving is left alone, a stalled one is resumed, one stopped on its limit is continued, and one whose approved
+      // tests, SOP, skill, thresholds or model changed since it began would refuse, so that is said now. Reads only.
+      const job = row!.job;
+      const now = Date.now();
+      const done = job.rounds.at(-1)?.results.length ?? 0;
+      const base = { ok: true, job_id: job.id, mode: job.mode, done, total: job.caseCount, message: job.message ?? null };
+      if (job.status === "stopped") return NextResponse.json({ ...base, state: "stopped" });
+      if (job.status === "error") return NextResponse.json({ ...base, state: "failed" });
+      if (job.status !== "running" && job.status !== "budget") return NextResponse.json({ ...base, state: "finished" });
+      if (job.status === "running" && ((row!.lease_until && Date.parse(row!.lease_until) > now) || now - Date.parse(job.updatedAt ?? job.startedAt) < 30_000)) return NextResponse.json({ ...base, state: "going" });
+      const suite = await approved(scope);
+      if (suite.error !== undefined) return NextResponse.json({ ...base, state: "changed", message: `Cannot be resumed now: ${suite.error}` });
+      const same = job.contextHash === suite.context.hash && job.skillHash === suite.skill.sha256 && job.testHash === suite.testHash && job.paramsHash === suite.paramsHash && job.model === agentModel() && job.tunerModel === tuneModel() && job.screening === (agentLlmEndpoint() ? "node" : "simulated");
+      if (!same) return NextResponse.json({ ...base, state: "changed", message: "The approved tests, SOP, skill, thresholds or model changed since this run started, so it cannot be resumed. Start it again." });
+      return NextResponse.json({ ...base, state: job.status === "budget" ? "budget" : "stalled" });
+    }
 
     if (body.action === "stop") {
       const job = row!.job;
