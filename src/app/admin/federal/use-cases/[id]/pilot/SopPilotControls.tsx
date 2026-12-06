@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_DAY_CALLS, MAX_RUN_CALLS } from "@/lib/un/sop-pilot-budget";
+import { readReply } from "@/lib/un/http-reply";
 import { roundScore } from "@/lib/un/sop-pilot-score";
 import type { TriagedFinding } from "@/lib/un/test-review-types";
 import { TriageNote } from "./TriageNote";
@@ -188,19 +189,20 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise
 
   const call = useCallback(async (payload: Record<string, unknown>) => {
     const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, profile }) });
-    const body = (await response.json().catch(() => ({}))) as Delivery;
-    if (!response.ok) { const e = new Error(body.error || "The Pilot request could not complete.") as Error & { need?: number }; e.need = (body as { limit_needed?: number }).limit_needed; throw e; }
+    const reply = await readReply<Delivery>(response, "The Pilot request could not complete.");
+    const body = reply.body;
+    if (!reply.ok) { const e = new Error(reply.message) as Error & { need?: number }; e.need = (body as { limit_needed?: number }).limit_needed; throw e; }
     return body;
   }, [url, profile]);
 
   const load = useCallback(async () => {
     try {
       const response = await fetch(`${url}?profile=${encodeURIComponent(profile)}`);
-      const body = (await response.json()) as Delivery;
-      if (!response.ok) throw new Error(body.error || "Could not load the Pilot.");
-      setData(body);
+      const reply = await readReply<Delivery>(response, "Could not load the Pilot.");
+      if (!reply.ok) throw new Error(reply.message);
+      setData(reply.body);
       setError("");
-      return body;
+      return reply.body;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load the Pilot.");
       return null;
@@ -211,11 +213,11 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise
   useEffect(() => {
     const controller = new AbortController();
     fetch(`${url}?profile=${encodeURIComponent(profile)}`, { signal: controller.signal })
-      .then(async (response) => ({ ok: response.ok, body: (await response.json()) as Delivery }))
-      .then(({ ok, body }) => {
+      .then(async (response) => readReply<Delivery>(response, "Could not load the Pilot."))
+      .then((reply) => {
         if (controller.signal.aborted) return;
-        if (!ok) throw new Error(body.error || "Could not load the Pilot.");
-        setData(body);
+        if (!reply.ok) throw new Error(reply.message);
+        setData(reply.body);
       })
       .catch((err) => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not load the Pilot."); })
       .finally(() => { if (!controller.signal.aborted) setLoaded(true); });

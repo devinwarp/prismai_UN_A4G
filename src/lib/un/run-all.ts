@@ -1,13 +1,14 @@
 // "Run it for every job profile": what the master control plans before it starts anything. Pure and free of Node imports, so the screen and the tests use the same rules.
 // A run is started per job profile as before; this decides which profiles are ready, what the lot would cost, and whether a limit has to be raised first.
 
-export type RunAllMode = "pilot" | "tune" | "certify" | "judge";
+export type RunAllMode = "pilot" | "tune" | "certify" | "judge" | "resume";
 
 export const MODE_WORDS: Record<RunAllMode, { all: string; one: string }> = {
   pilot: { all: "Run the baseline for every job profile", one: "baseline" },
   tune: { all: "Run tuning for every job profile", one: "tuning run" },
   certify: { all: "Certify every job profile", one: "certify run" },
   judge: { all: "Have the model judge every report", one: "goal judgment" },
+  resume: { all: "Resume every run that stopped", one: "run" },
 };
 
 /** What a dry run of one start said: ready with its size and limits, or why it is not. */
@@ -53,7 +54,38 @@ export function planJudge(targets: readonly JudgeTarget[]): Plan {
 }
 
 /** What a start sends for one profile: the limits are asked for only when the plan says they must be raised, and only a person who may raise them gets that. */
-export function startBody(o: { mode: Exclude<RunAllMode, "judge">; profile: string; need: number; plan: Plan; raise: boolean }): Record<string, unknown> {
+export function startBody(o: { mode: Exclude<RunAllMode, "judge" | "resume">; profile: string; need: number; plan: Plan; raise: boolean }): Record<string, unknown> {
   const raise = o.raise && (o.plan.raiseDayTo !== null || o.plan.raiseRun.includes(o.profile));
   return { action: "start", mode: o.mode, profile: o.profile, ...(o.mode === "tune" ? { rounds: 5 } : {}), ...(raise ? { limit_run: o.need, ...(o.plan.raiseDayTo !== null ? { limit_day: o.plan.raiseDayTo } : {}) } : {}) };
 }
+
+// ---- resuming: pick up each job profile where its latest run left off ---------------------------------------------------------------------------------------
+
+/** Where a profile's latest run stands, as the server read it (the resume plan of the start route). */
+export type ResumeState = "going" | "stalled" | "budget" | "stopped" | "failed" | "finished" | "changed" | "no_run";
+export interface ResumeProbe { profile: string; state: ResumeState; job_id?: string; mode?: "pilot" | "tune" | "certify"; done?: number; total?: number; message?: string | null }
+export interface ResumeRow { profile: string; /** What the button will do for this profile: drive (resume the run on the server), continue (raise the limit it stopped on, and resume), or nothing. */ action: "drive" | "continue" | null; jobId: string | null; text: string }
+
+const KIND = { pilot: "baseline", tune: "tuning run", certify: "certify run" } as const;
+
+/** What resuming would do for each profile. Only a stalled run is resumed and only one stopped on its call limit is continued; a run a person stopped, a failed one and a finished one are left as they are,
+ * and a run whose approved tests, SOP, skill or model changed since it began cannot be resumed (it would refuse): the plan says so now. A run stopped on its limit needs a person who may raise limits. */
+export function planResume(probes: readonly ResumeProbe[], mayRaise: boolean): { rows: ResumeRow[]; actions: number } {
+  const rows = probes.map((p): ResumeRow => {
+    const kind = p.mode ? KIND[p.mode] : "run";
+    const at = p.total ? ` at ${p.done ?? 0} of ${p.total}` : "";
+    const none = (text: string): ResumeRow => ({ profile: p.profile, action: null, jobId: null, text });
+    switch (p.state) {
+      case "going": return none(`the ${kind} is still going${at}: left alone`);
+      case "stalled": return { profile: p.profile, action: "drive", jobId: p.job_id ?? null, text: `the ${kind} stopped moving${at}: it will be resumed from there` };
+      case "budget": return mayRaise ? { profile: p.profile, action: "continue", jobId: p.job_id ?? null, text: `the ${kind} stopped on its call limit${at}: the limit will be raised to what the rest needs and it continues` } : none(`the ${kind} stopped on its call limit${at}: a process owner, entity admin or governance admin has to continue it`);
+      case "stopped": return none(`the ${kind} was stopped by a person${at}: left alone`);
+      case "failed": return none(`the ${kind} failed${p.message ? `: ${p.message.replace(/[.\s]+$/, "")}` : ""}. A failed run is started again, not resumed`);
+      case "finished": return none(`the ${kind} has finished: nothing to resume`);
+      case "changed": return none(p.message ?? `the ${kind} cannot be resumed: what it ran on changed. Start it again`);
+      default: return none("no run yet");
+    }
+  });
+  return { rows, actions: rows.filter((r) => r.action !== null).length };
+}
+

@@ -111,7 +111,7 @@ test("the tests approved when a run started are found from the approval log by t
 
 test("the route starts a top-up from a finished certify run with its own guidance, runs only the tests not carried over, and records the report with what was carried; the screen offers it; the module is generic", () => {
   const route = read("src/app/api/admin/un/use-cases/[id]/pilot/sop/route.ts");
-  assert.match(route, /"rescore", "topup", "continue"\]/);
+  assert.match(route, /"rescore", "topup", "continue", "resume_plan"\]/);
   assert.match(route, /body\.action === "topup"/);
   assert.match(route, /instructions: prev\.rounds\[0\]\.instructions \?\? ""/, "the guidance of the run it builds on, not dropped because the tests changed");
   assert.match(route, /job\.topupWork \? suite\.cases\.filter\(\(test\) => job\.topupWork!\.fresh\.includes\(test\.id\)\)/);
