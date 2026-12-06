@@ -105,7 +105,7 @@ export function releaseReadiness(i: ReleaseInput): Readiness {
     const at = (code: BlockerCode, message: string) => add({ code, profile: p.profile, message: `${p.profile}: ${message}` });
     const r = p.report;
     if (!r) { at("no_pilot", "no pilot has been run."); continue; }
-    if (!p.set_hash || r.test_set_hash !== p.set_hash) at("stale_set", "the pilot ran under a test set that is not the approved one now: approve the set and run the pilot again.");
+    if (!p.set_hash || r.test_set_hash !== p.set_hash) at("stale_set", "the pilot ran under a test set that is not the approved one now: approve the set, then top up the certify report on the Pilot page (or run certify again).");
     if (!p.params_hash || r.params_hash !== p.params_hash) at("stale_params", "the pilot ran under verdict parameters that are not the approved ones now: run the pilot again.");
     if (!p.basis_pilot_id || !p.review?.approved) at("goals_unapproved", "the goal judgments are not approved: judge the pilot and have a person approve the judgments, so goal alignment is measured.");
     if (!r.conclusive) at("not_conclusive", `the pilot is not conclusive${r.insufficient.length ? ` (${r.insufficient.slice(0, 3).join("; ")})` : ""}.`);

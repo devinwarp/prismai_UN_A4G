@@ -9,6 +9,9 @@ import { loadUseCase } from "@/lib/un/sijil-store";
 import AdminHeader from "../../../AdminHeader";
 import { nextStep } from "@/lib/un/next-step";
 import { loadReleaseCached } from "@/lib/un/release-cached";
+import { evalSetFor } from "@/lib/un/evalset";
+import { loadAttachedSop } from "@/lib/un/profiles-store";
+import { usesLicensingReference } from "@/lib/un/sop-test-context";
 import { AutoTuneBanner } from "./AutoTuneBanner";
 import NextStepCard from "./NextStepCard";
 import StageStrip from "./StageStrip";
@@ -32,6 +35,9 @@ export default async function UseCaseLayout({ children, params }: { children: Re
   ]);
   const journey = journeys.get(id)!;
   const base = `/admin/federal/use-cases/${id}`;
+  // an SOP use case has no built-in eval set, so the Tuning page would only send the visitor on to the Pilot page: its tuning is on the Pilot page, its approval on the Production page
+  const sopId = await loadAttachedSop(profile.org_id, id).catch(() => null);
+  const sopOnly = !!sopId && !usesLicensingReference(uc.ext_id, sopId) && evalSetFor(uc.ext_id).length === 0;
   const signed = uc.verdict ? { verdict: uc.verdict, by: uc.verdict_signed_by ?? null, at: uc.verdict_signed_at ?? null } : null;
   const step = nextStep({ readiness: release, journey, signed });
   return (
@@ -44,7 +50,7 @@ export default async function UseCaseLayout({ children, params }: { children: Re
       <AutoTuneBanner orgId={profile.org_id} id={id} />
       <NextStepCard id={id} step={step} readOnly={profile.role === "viewer"} />
       <Suspense fallback={null}>
-        <UseCaseTabs base={base} />
+        <UseCaseTabs base={base} hide={sopOnly ? ["tuning"] : []} />
       </Suspense>
       {children}
     </div>

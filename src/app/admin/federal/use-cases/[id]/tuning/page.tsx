@@ -127,8 +127,8 @@ function Config({ cfg }: { cfg: SubjectConfig }) {
   );
 }
 
-export default async function TuningPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function TuningPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ stage?: string }> }) {
+  const [{ id }, { stage }] = await Promise.all([params, searchParams]);
   const { user, profile } = await getUserAndProfile();
   if (!user) redirect(`/login?next=/admin/federal/use-cases/${id}/tuning`);
   if (!profile?.org_id) redirect("/login");
@@ -139,7 +139,8 @@ export default async function TuningPage({ params }: { params: Promise<{ id: str
   const hasSet = evalSetFor(uc.ext_id).length > 0;
   const sopId = await loadAttachedSop(profile.org_id, id);
   const sopPilot = !!sopId && !usesLicensingReference(uc.ext_id, sopId);
-  if (sopPilot && !hasSet) redirect(`/admin/federal/use-cases/${id}/pilot#sop-pilot`);
+  // an SOP use case is tuned on the Pilot page and approved on the Production page
+  if (sopPilot && !hasSet) redirect(stage === "approval" ? `/admin/federal/use-cases/${id}/production#approval` : `/admin/federal/use-cases/${id}/pilot#sop-pilot`);
   const log = await loadLog(profile.org_id, id);
   const state = approvalState(log);
   const release = await loadReleaseCached(profile.org_id, id);

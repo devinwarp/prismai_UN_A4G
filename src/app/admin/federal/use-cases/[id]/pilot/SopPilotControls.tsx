@@ -31,7 +31,8 @@ const usd = (v: number | null | undefined) => (v == null ? "not priced" : `$${v.
 const duration = (ms: number) => (ms < 1000 ? "0s" : ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`);
 const pct = (n: number, of: number) => (of ? `${Math.round((100 * n) / of)}%` : "0%");
 
-type Delivery = { job: SopPilotJob | null; jobs?: SopPilotJob[]; limits?: { run: number; day: number }; dayCalls?: number | null; /** what the failure review found, by the id of the test */ triage?: Record<string, TriagedFinding>; busy?: boolean; error?: string };
+type Delivery = { job: SopPilotJob | null; jobs?: SopPilotJob[]; limits?: { run: number; day: number }; dayCalls?: number | null; /** what the failure review found, by the id of the test */ triage?: Record<string, TriagedFinding>; /** After the approved tests changed since the certify run: what a top-up would carry over and run, or why it cannot. */ topup?: TopUpPreview | null; busy?: boolean; error?: string };
+type TopUpPreview = { jobId: string; ok: false; reason: string } | { jobId: string; ok: true; reused: number; rejudged: { test: string; was: string }[]; fresh: string[]; retired: string[]; runs: number; calls: number };
 
 function Bar({ value, max, label }: { value: number; max: number; label: string }) {
   return (
@@ -310,6 +311,18 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise
     try { setData(await call({ action: "rescore", job_id: certJob.id })); router.refresh(); } catch (err) { setError(err instanceof Error ? err.message : "The run could not be re-scored."); }
     finally { setBusy(false); }
   }
+  async function topUp() {
+    if (!certJob) return;
+    if (!window.confirm("Rebuild the certify report for the tests approved now? Results that still mean the same are carried over from this run. A corrected test with the same request is judged again on the replies already recorded. Only a test with a new request is run. A new report version is recorded and this one is kept. Goal judgments made on the previous report are not carried over: judge again after.")) return;
+    setBusy(true); setError("");
+    try { setData(await call({ action: "topup", job_id: certJob.id })); router.refresh(); } catch (err) { setError(err instanceof Error ? err.message : "The report could not be topped up."); }
+    finally { setBusy(false); }
+  }
+  async function continueRun(id: string) {
+    setBusy(true); setError("");
+    try { setData(await call({ action: "continue", job_id: id })); router.refresh(); } catch (err) { setError(err instanceof Error ? err.message : "The run could not be continued."); }
+    finally { setBusy(false); }
+  }
   async function stop() {
     if (!job) return;
     setBusy(true); setError("");
@@ -433,6 +446,7 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise
             Model calls this run: {job.calls ?? 0} of {limits.run} · today for this use case: {data.dayCalls ?? "?"} of {limits.day}{job.limitsRaised ? ` · limit raised by ${job.limitsRaised.by} from ${job.limitsRaised.from.run} a run` : ""} · time working: {duration(job.elapsedMs ?? 0)} · cost: {usd(job.costUsd)} · {job.model}
           </p>
           {job.message && job.status !== "running" && <p className="mt-2 text-sm" role={job.status === "error" || job.status === "budget" ? "alert" : undefined}>{job.status === "error" || job.status === "budget" ? "✕ " : ""}{job.message}</p>}
+          {job.status === "budget" && mayRaise && <p className="mt-2"><button type="button" className={btnPrimary} disabled={busy} onClick={() => void continueRun(job.id)} data-testid="continue-after-limit">Raise the limit and continue this run</button><span className="ms-2 text-xs text-ink-soft">Every result so far is kept. The limit is raised to what the rest of the run needs, and the run goes on.</span></p>}
         </div>
       )}
 
@@ -452,15 +466,21 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise
       )}
 
       {certJob && (
-        <div className="mt-6 border-t border-line pt-4">
+        <div id="certify" className="mt-6 scroll-mt-4 border-t border-line pt-4">
           <h3 className="text-base font-medium">Certify and record the report</h3>
-          <p className="mt-1 text-sm">{statusWord(certJob)}{certJob.status === "running" ? ` · ${certJob.rounds[0].results.length} of ${certJob.caseCount} test runs` : ""}</p>
+          <p className="mt-1 text-sm">{statusWord(certJob)}{certJob.status === "running" || certJob.status === "budget" ? ` · ${certJob.rounds[0].results.length} of ${certJob.caseCount} test runs` : ""}</p>
+          {certJob.status === "budget" && (
+            <div className="mt-1 text-sm" role="alert" data-testid="certify-budget">
+              <p>{certJob.message}</p>
+              {mayRaise && <p className="mt-2"><button type="button" className={btnPrimary} disabled={busy} onClick={() => void continueRun(certJob.id)} data-testid="continue-certify">Raise the limit and continue the certify run</button><span className="ms-2 text-xs text-ink-soft">The {certJob.rounds[0].results.length} runs already made are kept; only the rest is run.</span></p>}
+            </div>
+          )}
           {certJob.report && (
             <div className="mt-2 text-sm">
               <p>{certJob.report.conclusive ? "Conclusive" : "Not conclusive"} · verdict {certJob.report.verdict}{certJob.report.failed.length ? ` · thresholds failing: ${certJob.report.failed.join(", ")}` : " · no threshold failing"}</p>
               {certJob.report.insufficient.length > 0 && <ul className="mt-1 list-disc ps-5 text-ink-soft">{certJob.report.insufficient.map((x, i) => <li key={i}>{x}</li>)}</ul>}
               <p className="mt-2 text-ink-soft">The report is saved. Goal alignment is measured when a person approves the goal judgments below; until then it reads as not measured.</p>
-              <p className="mt-1"><a className="underline" href="#pi-last">Open the report and the goal review</a></p>
+              <p className="mt-1"><a className="underline" href="#pi-last">Open the report</a> · <a className="underline" href="#goal-review" data-testid="goto-goal-review">Go to the goal review (judge, then approve)</a></p>
             </div>
           )}
           {versions.length > 0 && (
@@ -477,6 +497,26 @@ export function SopPilotControls({ useCaseId, profile, mayRun, mayTune, mayRaise
           {mayRun && certJob.status === "certified" && certJob.reportId && (
             <p className="mt-2"><button type="button" className={btnGhost} disabled={busy} onClick={() => void rescore()} data-testid="rescore">Re-score this run under the current rules</button>
               <span className="ms-2 text-xs text-ink-soft">No model is called. Each re-score is recorded as a new version and the earlier ones are kept. Use it when the scoring rules were corrected after the run.</span></p>
+          )}
+          {certJob.topup && (
+            <p className="mt-2 text-sm text-ink-soft" data-testid="topup-note">This report was topped up by {certJob.topup.by} on {when(certJob.topup.at)} from an earlier run: {certJob.topup.reused} test{certJob.topup.reused === 1 ? "" : "s"} carried over as they were, {certJob.topup.rejudged.length} judged again on recorded replies, {certJob.topup.fresh.length} run again{certJob.topup.retired.length ? `, ${certJob.topup.retired.length} no longer in the set` : ""}.</p>
+          )}
+          {mayRun && certJob.status === "certified" && certJob.reportId && data.topup && data.topup.jobId === certJob.id && (
+            <div className="mt-2 rounded-lg border border-line px-3 py-2 text-sm" data-testid="topup">
+              <p className="font-medium">The approved tests changed after this certify run.</p>
+              {data.topup.ok ? (
+                <>
+                  <p className="mt-1">A top-up carries over {data.topup.reused} test{data.topup.reused === 1 ? "" : "s"} unchanged, judges {data.topup.rejudged.length} again on the replies already recorded (no model call), and runs {data.topup.fresh.length} new one{data.topup.fresh.length === 1 ? "" : "s"}{data.topup.calls ? ` (about ${data.topup.calls} model calls)` : " (no model call at all)"}.</p>
+                  {data.topup.rejudged.length > 0 && <ul className="mt-1 list-disc ps-5 text-xs text-ink-soft">{data.topup.rejudged.map((x, i) => <li key={i}>{x.test}</li>)}</ul>}
+                  {data.topup.fresh.length > 0 && <ul className="mt-1 list-disc ps-5 text-xs text-ink-soft">{data.topup.fresh.map((x, i) => <li key={i}>Run again: {x}</li>)}</ul>}
+                  {data.topup.retired.length > 0 && <p className="mt-1 text-xs text-ink-soft">No longer in the set: {data.topup.retired.join("; ")}.</p>}
+                  <p className="mt-2"><button type="button" className={btnPrimary} disabled={busy} onClick={() => void topUp()} data-testid="topup-button">Top up the certify report</button>
+                    <span className="ms-2 text-xs text-ink-soft">The guidance of this run is kept. The new report lists what was carried over, and the one before it is kept.</span></p>
+                </>
+              ) : (
+                <p className="mt-1 text-ink-soft" data-testid="topup-blocked">A top-up is not possible yet: {data.topup.reason}{/short of tests/.test(data.topup.reason) && <> <a className="underline" href={`/admin/federal/use-cases/${useCaseId}/tests?profile=${encodeURIComponent(profile)}`} data-testid="topup-fill-link">Open the Tests page</a></>}</p>
+              )}
+            </div>
           )}
           {certJob.rounds[0] && certJob.rounds[0].results.length > 0 && (
             <details className="mt-2"><summary className="cursor-pointer text-sm underline">Every test run ({certJob.rounds[0].results.length})</summary><Results round={certJob.rounds[0]} job={certJob} label="Certify results" /></details>

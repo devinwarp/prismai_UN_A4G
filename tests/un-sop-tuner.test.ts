@@ -122,6 +122,6 @@ test("the route runs the tuner as a process: blocks per task at a case, a verifi
   assert.match(route, /instructions: instructionsFor\(round\.instructions, task\.id\)/);
   assert.match(route, /job\.mode === "tune" && job\.split \? finishTuneRound\(grown, suite\.cases\) : finishBatch\(grown\)/);
   assert.match(route, /splitTests\(suite\.cases, suite\.context\.hash\)/);
-  assert.match(route, /failingTuning\(job\.retained\.results, suite\.cases, job\.split, new Set\(job\.skipTuning \?\? \[\]\)\)/, "the tests the failure review found wrong are left out");
+  assert.match(route, /failingTuning\(job\.retained\.results, suite\.cases, job\.split, tuningSkip\(job, job\.retained\.results, suite\.cases\)\)/, "the tests the failure review found wrong, and a task given up on, are left out");
   assert.match(route, /previous\.mode === "certify" \? \(previous\.rounds\[0\]\?\.instructions/);
 });

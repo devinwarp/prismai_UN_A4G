@@ -73,7 +73,7 @@ test("the screen can count a split without importing the tuner (which reaches no
 test("the route leaves the failure review's tests out of tuning and gives the tuner what must keep passing; the screen shows the kept result beside each attempt", () => {
   const route = read("src/app/api/admin/un/use-cases/[id]/pilot/sop/route.ts");
   assert.match(route, /skipTuning\.length \? \{ skipTuning \} : \{\}/, "decided when the run starts");
-  assert.match(route, /failingTuning\(job\.retained\.results, suite\.cases, job\.split, new Set\(job\.skipTuning \?\? \[\]\)\)/);
+  assert.match(route, /failingTuning\(job\.retained\.results, suite\.cases, job\.split, tuningSkip\(job, job\.retained\.results, suite\.cases\)\)/);
   assert.equal((route.match(/keep: mustKeep/g) ?? []).length, 2, "the first ask and the one retry both carry what must keep passing");
   assert.match(route, /notTheAgents\(blueprints, replayGen\(/);
   const ui = read("src/app/admin/federal/use-cases/[id]/pilot/SopPilotControls.tsx");

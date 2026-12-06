@@ -15,6 +15,16 @@ export const blockerTarget = (code: BlockerCode): FixTarget =>
   : code === "stale_set" || code === "stale_params" || code === "params_looser" ? "tests"
   : "pilot";
 
+/** The part of the page where a blocker is fixed (the goal review, the certify card), or none. */
+export const blockerAnchor = (code: BlockerCode): string =>
+  code === "goals_unapproved" ? "#goal-review"
+  : code === "no_pilot" || code === "not_conclusive" || code === "threshold_failed" || code === "generated_unruled" || code === "generated_agent_wrong" ? "#certify"
+  : "";
+
+/** The link of a blocker's "Fix it": the page, the job profile the blocker names (so it opens on that profile, not the first one), and the part of the page. */
+export const blockerHref = (id: string, b: { code: BlockerCode; profile?: string }): string =>
+  `/admin/federal/use-cases/${id}/${blockerTarget(b.code)}${b.profile && blockerTarget(b.code) !== "sop" && blockerTarget(b.code) !== "targets" ? `?profile=${encodeURIComponent(b.profile)}` : ""}${blockerAnchor(b.code)}`;
+
 export interface Signed { verdict: string; by: string | null; at: string | null }
 export interface NextStepInput { readiness: Readiness; journey: Journey; signed: Signed | null }
 export interface FixGroup { target: FixTarget; count: number }
