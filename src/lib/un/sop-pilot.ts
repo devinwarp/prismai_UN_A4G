@@ -70,6 +70,9 @@ export interface SopPilotRound {
 /** One re-score: the report it was re-scored from, when and by whom, and how the run scored before it. */
 export interface RescoreNote { from: string; at: string; by: string; before: string; version?: number }
 
+/** A certify top-up: a new report built on an earlier certify run when only some tests changed. What was carried over from that run and what was run again, so the report can say so. */
+export interface TopUpNote { from: string; at: string; by: string; /** When the oldest run whose results are carried over started (a top-up of a top-up keeps the first date). */ since: string; /** Tests whose recorded results were used as they were. */ reused: number; /** Tests whose recorded replies were judged again under a corrected test (same request, no model call). */ rejudged: { test: string; was: string }[]; /** Tests run again (a new request). */ fresh: string[]; /** Tests of the earlier run that are not in the set now. */ retired: string[]; /** Model runs the top-up made. */ runs: number }
+
 export interface SopPilotJob {
   id: string;
   status: "running" | "stopped" | "target_reached" | "round_limit" | "budget" | "certified" | "error";
@@ -113,6 +116,10 @@ export interface SopPilotJob {
   reportId?: string;
   /** Set when this run was judged again under the scoring rules in force later: the report it was first recorded in (kept) and how it first scored. `reportId` is then the new report. */
   rescored?: RescoreNote;
+  /** Certify top-up: what this run carried over from an earlier certify run (the summary stays on the finished run). */
+  topup?: TopUpNote;
+  /** Certify top-up, while it runs: the results carried over and the tests still to run. Merged into the results when the run ends. */
+  topupWork?: { seeded: SopPilotResult[]; fresh: string[] };
   /** Every re-score of this run, oldest first: each recorded a new report and kept the one before it. The first report is version 1, so the first re-score is version 2. */
   rescores?: RescoreNote[];
   /** Certify: the tuned guidance this report was certified with (its hash and size; the text is in the certification entry of the tuning log). */

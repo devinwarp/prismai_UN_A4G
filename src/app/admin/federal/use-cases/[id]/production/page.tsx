@@ -23,6 +23,7 @@ import { CostPanel } from "../CostPanel";
 import { ReleasePanel } from "../ReleasePanel";
 import { ProductionControls, ReinstateForm } from "./ProductionControls";
 import { SopDeployButton } from "./SopDeployButton";
+import { ApproveForm } from "../tuning/TuningControls";
 import { deployedSnapshot, snapshotHash, sopCertifications } from "@/lib/un/sop-deployment";
 import { loadAttachment } from "@/lib/un/sop-version-store";
 
@@ -102,13 +103,17 @@ export default async function ProductionPage({ params }: { params: Promise<{ id:
   const hasSet = evalSetFor(uc.ext_id).length > 0;
   const s = replay(watch);
   const certified = configOf(tuning);
-  const approved = approvalState(tuning) === "approved";
+  const approval = approvalState(tuning);
+  const approved = approval === "approved";
+  const lastTuning = tuning[tuning.length - 1];
+  const signer = lastTuning?.kind === "approval" ? String(lastTuning.payload.signer) : "";
   const release = await loadReleaseCached(profile.org_id, id);
   const ledger = await loadLedger(profile.org_id, id, release.profiles);
   const chain = verifyChain(watch);
   const perms = await permissionsFor(profile, user.id);
   const mayOperate = perms.can("deploy", id) || perms.can("watchdog.window", id);
   const mayReinstate = perms.can("reinstate", id);
+  const mayApprove = perms.can("tuning.approve", id);
   const runtime = SOP_BY_USE_CASE[uc.ext_id] ? await agentRuntimeSummary() : null;
   const st = STATUS[s.status];
   // an SOP use case goes into production from its pilot: the certified skill and the tuned guidance, frozen together
@@ -160,6 +165,21 @@ export default async function ProductionPage({ params }: { params: Promise<{ id:
                 </table>
               </div>
               {!sopDeployed && <ReleasePanel id={id} release={release} />}
+              {!sopDeployed && (
+                <div id="approval" className="mt-4 scroll-mt-4 rounded-lg border border-line px-4 py-3" data-testid="sop-approval">
+                  <h3 className="text-base font-medium">Approval</h3>
+                  {approved ? (
+                    <p className="mt-1 text-sm" role="status">Approved{signer ? ` by ${signer}` : ""}. The agent can be deployed below.</p>
+                  ) : approval === "ready" ? (
+                    <>
+                      <p className="mt-1 text-sm text-ink-soft">The certified skill and guidance met the bar. A person approves, or withholds approval, before it can be deployed.</p>
+                      {mayApprove ? <ApproveForm useCaseId={id} blocked={release.ok ? null : `Approval needs a met pilot: ${release.blockers.length} thing${release.blockers.length === 1 ? "" : "s"} to fix first (listed above).`} /> : <p className="mt-2 text-sm text-ink-soft">Approving needs the approval permission.</p>}
+                    </>
+                  ) : (
+                    <p className="mt-1 text-sm text-ink-soft">Nothing is certified and waiting for a decision yet. Certify every job profile on the Pilot page, and approve its goal judgments, first.</p>
+                  )}
+                </div>
+              )}
               {mayOperate && (!sopDeployed || upgrading) && <SopDeployButton useCaseId={id} redeploy={upgrading} canDeploy={approved && release.ok} />}
             </section>
             <CostPanel ledger={ledger} />

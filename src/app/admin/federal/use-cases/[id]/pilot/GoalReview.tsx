@@ -44,7 +44,7 @@ export function GoalReview({ useCaseId, profile, pilotId, review, approvers, may
   const label = (m: boolean | null) => (m === null ? tr(lang, "gr.unjudged", "Not judged") : m ? tr(lang, "gr.met", "Met") : tr(lang, "gr.notmet", "Not met"));
 
   return (
-    <section className="mt-6 rounded-2xl border border-line bg-card p-5 sm:p-6" aria-labelledby="gr-h">
+    <section id="goal-review" className="mt-6 scroll-mt-4 rounded-2xl border border-line bg-card p-5 sm:p-6" aria-labelledby="gr-h">
       <h2 id="gr-h" className="font-display text-xl font-medium">{tr(lang, "gr.h", "Goal alignment")}</h2>
       <p className="mt-1 text-sm text-ink-soft">{tr(lang, "gr.lede", "A model judges whether each test's output serves the entity's goals. Nothing counts until a person approves it; the person may override any judgment with a reason. Until then goal alignment reads not measured.")}</p>
 
@@ -131,6 +131,7 @@ export function GoalReview({ useCaseId, profile, pilotId, review, approvers, may
             </div>
           )}
           {!review.approved && !mayApprove && <p className="mt-3 text-sm text-ink-soft">{tr(lang, "gr.noapprove", "Approving needs the goal approval permission.")}</p>}
+          {review.approved && mayRun && <p className="mt-3 text-sm text-ink-soft" data-testid="judge-after-approval">{tr(lang, "gr.after.note", "These judgments are approved. To have the model judge again, withdraw the approval below first; the judge button then appears. A new report (after a top-up or a re-score) starts without a review and shows the judge button at once.")}</p>}
           {review.approved && mayApprove && (
             <div className="mt-4">
               <label className="block text-sm" htmlFor="gr-wd">{tr(lang, "ts.reason", "Reason (logged)")}</label>

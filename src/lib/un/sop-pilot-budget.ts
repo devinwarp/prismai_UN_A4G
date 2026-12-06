@@ -46,19 +46,29 @@ export type BudgetCheck = { ok: true } | { ok: false; scope: "run" | "day"; mess
 /** May `planned` more calls be made? `jobCalls` is what this run has made; `dayCalls` is what every run of the use case has made today (this run included). */
 export function checkBudget(i: { jobCalls: number; dayCalls: number; planned: number; limits: PilotLimits }): BudgetCheck {
   if (i.jobCalls + i.planned > i.limits.run) {
-    return { ok: false, scope: "run", message: `Stopped before the next step: this run has made ${i.jobCalls} of its ${i.limits.run} model calls and the next step needs ${i.planned} more. Raise SOP_PILOT_RUN_CALLS or approve fewer tests to run it.` };
+    return { ok: false, scope: "run", message: `Stopped before the next step: this run has made ${i.jobCalls} of its ${i.limits.run} model calls and the next step needs ${i.planned} more. Raise the limit with the button on the Pilot page and continue the run (the process owner, entity admin or governance admin can), or approve fewer tests.` };
   }
   if (i.dayCalls + i.planned > i.limits.day) {
-    return { ok: false, scope: "day", message: `Stopped before the next step: this use case has made ${i.dayCalls} of its ${i.limits.day} Pilot model calls today and the next step needs ${i.planned} more. It can continue tomorrow, or raise SOP_PILOT_DAILY_CALLS.` };
+    return { ok: false, scope: "day", message: `Stopped before the next step: this use case has made ${i.dayCalls} of its ${i.limits.day} Pilot model calls today and the next step needs ${i.planned} more. It can continue tomorrow, or raise the limit with the button on the Pilot page and continue the run.` };
   }
   return { ok: true };
 }
 
+/** The calls one test run makes: the agent's own call and the query plan of the test (retrieval-plan.ts). The plan is kept per server instance, and a run is driven in steps that can land on
+ * different instances, so it is counted for every run, not once per test: a certify run of 49 tests made 199 calls for 120 runs (1.65 each) against an estimate of 1.2 each, and stopped at its limit. */
+export const CALLS_PER_RUN = 2;
+
 /** The calls a whole run is expected to need, so a run that cannot finish within its limit is refused at the start rather than stopped halfway.
- * pilot: one call per test. tune: the baseline plus, for each further round, the tuning call and one call per test. certify: every test, every repetition.
- * Every mode adds the query plan of each test (retrieval-plan.ts): one cheap call per test, made once and kept for the rounds and repetitions that follow. */
+ * pilot: every test. tune: the baseline plus, for each further round, the tuning call and every test. certify: every test, every repetition. Each test run counts CALLS_PER_RUN. */
 export function plannedRunCalls(mode: "pilot" | "tune" | "certify", tests: number, rounds: number, reps = 1): number {
-  if (mode === "pilot") return tests + tests;
-  if (mode === "certify") return tests * reps + tests;
-  return tests + Math.max(0, rounds - 1) * (tests + 1) + tests;
+  if (mode === "pilot") return tests * CALLS_PER_RUN;
+  if (mode === "certify") return tests * reps * CALLS_PER_RUN;
+  return tests * CALLS_PER_RUN + Math.max(0, rounds - 1) * (tests * CALLS_PER_RUN + 1);
+}
+
+/** The calls a run that stopped on its limit still needs to finish: the rest of the round (or of the certify pass), and for a tuning run every round it may still make. */
+export function callsStillNeeded(o: { mode: "pilot" | "tune" | "certify"; total: number; done: number; rounds: number; limit: number }): number {
+  const rest = Math.max(0, o.total - o.done) * CALLS_PER_RUN;
+  if (o.mode !== "tune") return rest;
+  return rest + Math.max(0, o.limit - o.rounds) * (o.total * CALLS_PER_RUN + 1) + 1;
 }

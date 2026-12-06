@@ -87,7 +87,7 @@ test("a finished certify run can be re-scored from the pilot screen: no model ca
   assert.match(route, /body\.action === "rescore"/);
   assert.match(route, /reevaluate\(t, r\)/);
   assert.match(route, /suite\.testHash !== job\.testHash \|\| suite\.paramsHash !== job\.paramsHash/, "only against the tests and parameters the run used");
-  assert.match(route, /plan: rescored \? \{ \.\.\.built\.plan, rescored \} : built\.plan/, "the new report says what it was re-scored from");
+  assert.match(route, /plan: \{ \.\.\.built\.plan, \.\.\.\(rescored \? \{ rescored \} : \{\}\)/, "the new report says what it was re-scored from");
   const ui = readFileSync("src/app/admin/federal/use-cases/[id]/pilot/SopPilotControls.tsx", "utf8");
   assert.match(ui, /data-testid="rescore"/);
   assert.match(ui, /data-testid="rescored-note"/);

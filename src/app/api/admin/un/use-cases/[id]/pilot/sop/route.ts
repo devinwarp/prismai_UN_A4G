@@ -16,9 +16,11 @@ import { chunksInStep, loadSop } from "@/lib/un/sop-kb";
 import { checkSopKbFor } from "@/lib/un/sop-kb-app";
 import {
   approvedSopCases, bestSopRound, reevaluate, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
-  type RescoreNote, type SopPilotCase, type SopPilotJob,
+  type RescoreNote, type SopPilotCase, type SopPilotJob, type TopUpNote,
 } from "@/lib/un/sop-pilot";
-import { checkBudget, limitsFromEnv, plannedRunCalls, raisedLimits } from "@/lib/un/sop-pilot-budget";
+import { casesAtApproval, mergeTopUp, planTopUp } from "@/lib/un/certify-topup";
+import { carriesGuidance } from "@/lib/un/guidance-carry";
+import { CALLS_PER_RUN, callsStillNeeded, checkBudget, limitsFromEnv, plannedRunCalls, raisedLimits } from "@/lib/un/sop-pilot-budget";
 import { pilotOrder } from "@/lib/un/sop-pilot-order";
 import { batchSizeFor, STEP_BUDGET_MS, stepOutcome, withinBudget } from "@/lib/un/step-budget";
 import { shortList, shortTasks } from "@/lib/un/sop-pilot-short";
@@ -38,7 +40,7 @@ import { replayParams, verifyParams } from "@/lib/un/verdict-params";
 import { assembleBlocks } from "@/lib/un/sop-tuner";
 import { skillVersionOf } from "@/lib/un/skill-version-store";
 import { EmbedderLoadingError, ensureEmbedder, warmEmbedder } from "@/lib/un/vector";
-import { failingTuning, failureDetail, finishTuneRound, instructionsFor, mergeProposal, mustKeepPassing, retainedGuidance, splitTests, tuneBlocksPrompt } from "@/lib/un/sop-tuner";
+import { attemptLedger, failingTuning, failureDetail, finishTuneRound, tuningSkip, instructionsFor, mergeProposal, mustKeepPassing, retainedGuidance, splitTests, tuneBlocksPrompt } from "@/lib/un/sop-tuner";
 
 export const maxDuration = 90;
 /** How long one step waits for the embedding model before it answers "busy" (a cold start loads or downloads it). Well inside maxDuration, so the rest of the step still fits. */
@@ -66,7 +68,34 @@ async function delivery(scope: PilotScope, job: SopPilotJob | null, extra: Recor
       return triageByTestId(blueprints, replayGen(await loadGenLog(scope.orgId, scope.useCaseId, scope.profile), blueprints).proposals);
     } catch { return {}; }
   })() : {};
-  return NextResponse.json({ job, jobs: job && !jobs.some((j) => j.id === job.id) ? [job, ...jobs] : jobs, limits: job?.limits ?? limitsFromEnv(), dayCalls, triage, ...extra });
+  const all = job && !jobs.some((j) => j.id === job.id) ? [job, ...jobs] : jobs;
+  // when the approved tests changed after a certify run: what a top-up would carry over and what it would run (nothing is read while a run is going)
+  const topup = job && job.status !== "running" ? await topupPreview(scope, all).catch(() => null) : null;
+  return NextResponse.json({ job, jobs: all, limits: job?.limits ?? limitsFromEnv(), dayCalls, triage, topup, ...extra });
+}
+
+async function topupPlanFor(scope: PilotScope, prev: SopPilotJob, suite: Suite) {
+  const reps = Math.min(MAX_CERTIFY_REPS, Math.max(1, suite.params.min_runs_per_test));
+  // retiring a wrong test can leave a task under the minimum, which the approval does not catch: the gap is said here, with what to do, before anything is offered
+  const short = shortTasks(suite.cases, suite.params.min_tests_per_task, suite.context.profile.tasks.map((t) => t.id));
+  if (short.length) return { reps, plan: { ok: false as const, reason: `these tasks are short of tests (${shortList(short)}). Press Fill the gaps on the Tests page (it builds them from tests that passed, with no model call), approve the set, then top up. A test added to fill a gap has a new request, so the top-up runs it.` } };
+  // the earlier run's tests are rebuilt from the approval log, which only ever grows (a corrected test is added and the wrong one retired): a log that fails its chain check is not trusted
+  const log = await loadTestLog(scope.orgId, scope.useCaseId, scope.profile);
+  if (!verifyTest(log).ok) return { reps, plan: { ok: false as const, reason: "The test approval log failed verification, so the tests of the earlier run cannot be relied on." } };
+  const old = casesAtApproval(log, prev.testHash, prev.contextHash);
+  if (!old) return { reps, plan: { ok: false as const, reason: "The tests that were approved for that run could not be found in the approval log." } };
+  const plan = planTopUp({ prev, oldCases: old, newCases: suite.cases as SopPilotCase[], reps, testHash: suite.testHash, now: Date.now(), env: { contextHash: suite.context.hash, skillHash: suite.skill.sha256, model: agentModel(), screening: agentLlmEndpoint() ? "node" : "simulated" } });
+  return { reps, plan };
+}
+
+async function topupPreview(scope: PilotScope, jobs: SopPilotJob[]) {
+  const prev = jobs.find((j) => j.mode === "certify" && j.status === "certified" && j.reportId);
+  if (!prev) return null;
+  const suite = await approved(scope);
+  if (suite.error !== undefined || suite.testHash === prev.testHash) return null;
+  const { reps, plan } = await topupPlanFor(scope, prev, suite);
+  if (!plan.ok) return { jobId: prev.id, ok: false as const, reason: plan.reason };
+  return { jobId: prev.id, ok: true as const, ...plan.note, calls: plan.fresh.length ? plannedRunCalls("certify", plan.fresh.length, 1, reps) : 0 };
 }
 
 async function approved(scope: PilotScope) {
@@ -130,11 +159,13 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
   const round = job.rounds.at(-1)!;
   const reps = job.reps ?? 1;
   // certify runs every test `reps` times, a whole pass at a time, so a partial run still covers every test once
-  const list = job.mode === "certify" ? Array.from({ length: reps }, (_, k) => suite.cases.map((test) => ({ test, rep: k + 1 }))).flat() : suite.cases.map((test) => ({ test, rep: 1 }));
+  // a certify top-up runs only the tests that were not carried over from the earlier run
+  const runCases = job.topupWork ? suite.cases.filter((test) => job.topupWork!.fresh.includes(test.id)) : suite.cases;
+  const list = job.mode === "certify" ? Array.from({ length: reps }, (_, k) => runCases.map((test) => ({ test, rep: k + 1 }))).flat() : runCases.map((test) => ({ test, rep: 1 }));
   const tunerStep = job.mode === "tune" && roundScore(round, job.caseCount).complete;
   const size = batchSizeFor(job.slowSteps);
   const batch = tunerStep ? [] : list.slice(round.results.length, round.results.length + size);
-  const planned = tunerStep ? 1 : batch.length;
+  const planned = tunerStep ? 1 : batch.length * CALLS_PER_RUN;
 
   // a batch retrieves by vectors, which is required. The embedding model loads slowly on a cold start (a hosted instance downloads it): wait a bounded time, and if it is
   // still loading say "busy" so the loop or the page asks again, instead of letting the first cold case fail the whole run. A model that cannot load stays an error.
@@ -175,17 +206,19 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
       if (job.split && job.retained) {
         // The tuner as a process (sop-tuner.ts): it reads the failing TUNING tests in full (held-out tests are never shown), may rewrite only the blocks of tasks that fail, and what it writes is
         // kept after the round only where it fixed a failing test and broke nothing that was right.
-        const failing = failingTuning(job.retained.results, suite.cases, job.split, new Set(job.skipTuning ?? []));
+        const failing = failingTuning(job.retained.results, suite.cases, job.split, tuningSkip(job, job.retained.results, suite.cases));
+        const titleOf = (id: string) => suite.cases.find((c) => c.id === id)?.title ?? id;
+        const ledger = attemptLedger(job.rounds, titleOf);
         const failures = [...new Set(failing.map((f) => f.test.input.task))].map((task) => ({ task, title: tasks.get(task)?.title ?? task, tests: failing.filter((f) => f.test.input.task === task).map((f) => failureDetail(f, formatRule(f.result))) }));
         const failingIds = failures.map((f) => f.task);
         // the tests of those tasks the agent already answers correctly: a rewrite of the task's block must not break them
         const mustKeep = mustKeepPassing(job.retained.results, suite.cases, job.split, failingIds);
-        let m = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, keep: mustKeep, reference }), keep);
+        let m = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, ledger, keep: mustKeep, reference }), keep);
         usage = spend = m.usage;
         let merged = mergeProposal(job.retained.blocks, m.result, failingIds);
         // an answer that could not be used (a block over its limit, nothing changed) is given back once with the reason; both calls are kept in what the step spent
         if (!merged.ok && Date.now() - stepStart < STEP_BUDGET_MS - 25_000) {
-          const again = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, keep: mustKeep, reference, problem: merged.why }), (u) => keep(addSnapshots(m.usage, u)));
+          const again = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, ledger, keep: mustKeep, reference, problem: merged.why }), (u) => keep(addSnapshots(m.usage, u)));
           usage = spend = addSnapshots(usage, again.usage);
           m = again;
           merged = mergeProposal(job.retained.blocks, m.result, failingIds);
@@ -246,8 +279,13 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
       }
     }
     next = charged(next, usage, usage.total.calls || planned);
+    // a finished top-up: the carried-over results and the new runs become the results of the whole set, so the report is built as for a full run
+    if (next.mode === "certify" && next.status === "certified" && next.topupWork) {
+      const r = next.reps ?? 1;
+      next = { ...next, rounds: [{ ...next.rounds[0], results: mergeTopUp({ cases: suite.cases as SopPilotCase[], reps: r, seeded: next.topupWork.seeded, fresh: next.rounds[0].results }) }], caseCount: suite.cases.length * r, topupWork: undefined };
+    }
     // the certify pass ends by recording a pilot report: what the journey's pilot stage, the release gate and the goal judge read
-    if (next.mode === "certify" && next.status === "certified") next = await recordReport(scope, who, next, suite, tasks);
+    if (next.mode === "certify" && next.status === "certified") next = await recordReport(scope, who, next, suite, tasks, undefined, next.topup);
   } catch (error) {
     warming = error instanceof EmbedderLoadingError;
     if (!warming) console.warn("A Pilot step failed.", error instanceof Error ? `${error.name}: ${error.message}` : error);
@@ -264,7 +302,7 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
   return { job: asJob((await readSopPilot(scope, jobId)) ?? row) };
 }
 
-async function recordReport(scope: PilotScope, who: Authorised, job: SopPilotJob, suite: Suite, tasks: Map<string, { flags: { client_facing: boolean } }>, rescored?: RescoreNote): Promise<SopPilotJob> {
+async function recordReport(scope: PilotScope, who: Authorised, job: SopPilotJob, suite: Suite, tasks: Map<string, { flags: { client_facing: boolean } }>, rescored?: RescoreNote, topup?: TopUpNote): Promise<SopPilotJob> {
   const uc = await loadUseCase(scope.orgId, scope.useCaseId);
   if (!uc) return { ...job, status: "error", message: "The use case could not be found to record the pilot report." };
   const built = buildSopPilotReport({
@@ -273,7 +311,7 @@ async function recordReport(scope: PilotScope, who: Authorised, job: SopPilotJob
     // what this report is about, kept in its plan: the certification (skill + tuned guidance) is written once the final report, with the goal review approved, is met
     certified: { profile: scope.profile, sop_id: suite.sopId, sop_version: (await loadAttachment(scope.orgId, scope.useCaseId))?.version ?? 1, skill_sha256: suite.skill.sha256, skill_version: await skillVersionOf(scope.orgId, scope.useCaseId, scope.profile, suite.skill.sha256), skill_markdown: suite.skill.markdown, guidance: (job.rounds[0].instructions ?? "").trim(), test_hash: suite.testHash, params_hash: suite.paramsHash },
   });
-  const saved = await savePilot(scope.orgId, scope.useCaseId, { at: new Date().toISOString(), actor: who.email ?? who.id, profile: scope.profile, reps: job.reps ?? 1, runs: built.runs.length, plan: rescored ? { ...built.plan, rescored } : built.plan, report: built.report, run_records: built.runs, basis: null });
+  const saved = await savePilot(scope.orgId, scope.useCaseId, { at: new Date().toISOString(), actor: who.email ?? who.id, profile: scope.profile, reps: job.reps ?? 1, runs: built.runs.length, plan: { ...built.plan, ...(rescored ? { rescored } : {}), ...(topup ? { topup } : {}) }, report: built.report, run_records: built.runs, basis: null });
   if ("error" in saved) return { ...job, status: "error", message: `The pilot ran but its report could not be saved: ${saved.error}` };
   await noticeInform(scope.orgId, scope.useCaseId, { step: "pilot", kind: "pilot.filed", subject: `A pilot was filed for ${uc.ext_id}`, body: `${scope.profile}: ${built.runs.length} runs, ${built.report.conclusive ? "conclusive" : "not conclusive"}, verdict ${built.report.verdict}.`, link: `/admin/federal/use-cases/${scope.useCaseId}/pilot?profile=${encodeURIComponent(scope.profile)}`, by: who.id, ref: saved.id.slice(0, 8) });
   const guidance = (job.rounds[0].instructions ?? "").trim();
@@ -311,7 +349,7 @@ export async function POST(request: Request, { params }: Ctx) {
   const body = await request.json().catch(() => null);
   const profile = typeof body?.profile === "string" ? body.profile.trim() : "";
   if (!profile || profile.length > 120) return bad("Select a job profile.");
-  if (!["start", "step", "stop", "drive", "rescore"].includes(body?.action)) return bad("Unknown Pilot action.");
+  if (!["start", "step", "stop", "drive", "rescore", "topup", "continue"].includes(body?.action)) return bad("Unknown Pilot action.");
   if (body.action === "start" && !["pilot", "tune", "certify"].includes(body.mode)) return bad("Select a Pilot mode.");
   if (body.action !== "start" && (typeof body.job_id !== "string" || !isUuid(body.job_id))) return bad("Select a Pilot run.");
   const scope = { orgId: who.org_id!, useCaseId: id, profile };
@@ -366,6 +404,58 @@ export async function POST(request: Request, { params }: Ctx) {
       return await changeSopPilot(scope, row!, next) ? delivery(scope, next) : conflict("The run changed while it was being re-scored. Reload and try again.");
     }
 
+    if (body.action === "continue") {
+      // A run that stopped on its spend limit keeps every result it has: a person who may raise the limit raises it to what the rest of the run needs and the run goes on, instead of starting again.
+      const job = row!.job;
+      if (job.status !== "budget") return conflict("Only a run that stopped at its spend limit can be continued.");
+      const may = who.decide("pilot.limit");
+      if (!may.ok) return forbidden(`Raising the model-call limit is for the process owner, the entity admin or the governance admin. ${may.reason}`);
+      const latest = await readSopPilot(scope);
+      if (!latest || latest.id !== job.id) return conflict("A newer run exists for this job profile, so this one cannot be continued.");
+      const base = job.limits ?? limitsFromEnv();
+      const more = callsStillNeeded({ mode: job.mode, total: job.caseCount, done: job.rounds.at(-1)?.results.length ?? 0, rounds: job.rounds.length, limit: job.limit });
+      const dayCalls = await daySpentCalls(scope.orgId, scope.useCaseId);
+      const raised = raisedLimits(base, { run: (job.calls ?? 0) + more + 10, day: dayCalls + more + 10 });
+      if (!raised.ok) return bad(raised.error);
+      const next: SopPilotJob = { ...job, status: "running", message: null, limits: raised.limits, limitsRaised: job.limitsRaised ?? { by: who.email ?? who.id, at: new Date().toISOString(), from: base }, updatedAt: new Date().toISOString() };
+      if (!(await changeSopPilot(scope, row!, next))) return conflict("The run changed while it was being continued. Reload and try again.");
+      schedule(job.id);
+      return delivery(scope, next, { driving: true });
+    }
+
+    if (body.action === "topup") {
+      // The approved tests changed after this certify run. Everything that still means the same is carried over from THIS run (never mixed with another), a corrected test whose request is unchanged is judged again
+      // on the replies it recorded, and only a test with a new request is run. The new report is bound to the tests approved now, with the guidance of the run it builds on.
+      const prev = row!.job;
+      if (prev.mode !== "certify" || prev.status !== "certified" || !prev.reportId) return conflict("Only a finished certify run with its report can be topped up.");
+      if (row!.lease_until && Date.parse(row!.lease_until) > Date.now()) return delivery(scope, prev, { busy: true });
+      const suite = await approved(scope);
+      if (suite.error !== undefined) return conflict(suite.error);
+      const { reps, plan } = await topupPlanFor(scope, prev, suite);
+      if (!plan.ok) return conflict(plan.reason);
+      const limits = limitsFromEnv();
+      const need = plan.fresh.length ? plannedRunCalls("certify", plan.fresh.length, 1, reps) : 0;
+      if (need > limits.run) return conflict(`This top-up needs about ${need} model calls and the limit is ${limits.run} per run.`);
+      const note: TopUpNote = { ...plan.note, from: prev.id, at: new Date().toISOString(), by: who.email ?? who.id };
+      const tasks = new Map(suite.context.profile.tasks.map((task) => [task.id, task]));
+      const job: SopPilotJob = {
+        id: randomUUID(), status: "running", mode: "certify", limit: 1, rounds: [{ instructions: prev.rounds[0].instructions ?? "", results: [] }],
+        caseCount: Math.max(1, plan.fresh.length * reps), contextHash: suite.context.hash, skillHash: suite.skill.sha256, skillVersion: await skillVersionOf(scope.orgId, scope.useCaseId, scope.profile, suite.skill.sha256), testHash: suite.testHash, paramsHash: suite.paramsHash,
+        model: agentModel(), tunerModel: tuneModel(), screening: agentLlmEndpoint() ? "node" : "simulated", target: SOP_PILOT_TARGET, startedAt: new Date().toISOString(), actor: who.email ?? who.id, message: null,
+        cases: suite.cases.map((test) => ({ id: test.id, title: test.title, task: test.input.task, family: test.family })), reps,
+        calls: 0, limits, updatedAt: new Date().toISOString(), driver: "server", topup: note, topupWork: { seeded: plan.seeded, fresh: plan.fresh },
+      };
+      if (!(await startSopPilot(scope, job))) return conflict("A Pilot is already running for this profile.");
+      if (plan.fresh.length) { schedule(job.id); return delivery(scope, job, { driving: true }); }
+      // nothing to run: every corrected test could be judged again on a recorded reply, so the report is recorded now
+      const started = await readSopPilot(scope, job.id);
+      if (!started) return notFound();
+      const whole = { ...job, status: "certified" as const, topupWork: undefined, caseCount: suite.cases.length * reps, rounds: [{ instructions: job.rounds[0].instructions, results: mergeTopUp({ cases: suite.cases as SopPilotCase[], reps, seeded: plan.seeded, fresh: [] }) }] };
+      const done = await recordReport(scope, who, whole, suite, tasks, undefined, note);
+      const saved = { ...done, updatedAt: new Date().toISOString() };
+      return await changeSopPilot(scope, started, saved) ? delivery(scope, saved) : conflict("The run changed while the report was recorded. Reload and try again.");
+    }
+
     // start: begin loading the embedding model now (a cold start takes a minute), so the first batch does not wait for all of it
     warmEmbedder();
     if (row?.lease_until && Date.parse(row.lease_until) > Date.now()) return delivery(scope, row.job, { busy: true });
@@ -409,10 +499,11 @@ export async function POST(request: Request, { params }: Ctx) {
       } catch { return []; }
     })() : [];
     const previous = row?.job;
-    const reusable = previous && previous.contextHash === suite.context.hash && previous.testHash === suite.testHash && previous.paramsHash === suite.paramsHash && previous.model === model && previous.screening === screening;
+    // the tuned guidance goes with the SOP, the skill and the model, not with the tests: a corrected test does not throw away what tuning gained (guidance-carry.ts)
+    const reusable = carriesGuidance(previous, { contextHash: suite.context.hash, model, screening });
     // tune starts from the best guidance found so far; certify runs the best guidance found so far (none: the skill alone)
     // the guidance to start from: what the last tune run retained; after a certify, the guidance that certify ran with (it used to be lost); else what the first tuner's best round used
-    const carried = reusable ? (previous.mode === "certify" ? (previous.rounds[0]?.instructions ?? "") : retainedGuidance(previous, bestSopRound(previous)?.instructions)) : "";
+    const carried = reusable && previous ? (previous.mode === "certify" ? (previous.rounds[0]?.instructions ?? "") : retainedGuidance(previous, bestSopRound(previous)?.instructions)) : "";
     const job: SopPilotJob = {
       id: randomUUID(), status: "running", mode, limit, rounds: [{ instructions: carried, results: [] }],
       ...(mode === "tune" ? { split: splitTests(suite.cases, suite.context.hash), ...(skipTuning.length ? { skipTuning } : {}) } : {}),

@@ -12,7 +12,11 @@ import { replaySkillVersions } from "@/lib/un/skill-versions";
 import { applyRepair, casesToWrite, collectOldTests, countVerdicts, parseRepair, planRefresh, repairPrompt, type RefreshRow } from "@/lib/un/test-refresh";
 import { manifestOfSkill } from "@/lib/un/skill-compile";
 import { failedResults, replyOf, triageBatch, type FailureItem } from "@/lib/un/failure-review";
-import { readSopPilot } from "@/lib/un/sop-pilot-store";
+import { listSopPilots, readSopPilot } from "@/lib/un/sop-pilot-store";
+import { planGapFill, requestKey, type Pattern } from "@/lib/un/gap-variants";
+import { thinTasks } from "@/lib/un/testgen-focus";
+import { loadParamLog } from "@/lib/un/verdict-param-store";
+import { DEFAULT_PARAMS, replayParams } from "@/lib/un/verdict-params";
 import { heldReason, isHeld, reviewBatch, reviewPassages, subjectOf, taskSection, type CaseReview, type ReviewItem } from "@/lib/un/test-review";
 import { acceptedBlueprint, appendGen, blueprintOf, cooldownLeft, describeStoreError, FOCUS_FAMILIES, generate, type FocusFamily, planRuling, replayGen, testgenModel, verifyGen, writtenCase, type GenCase } from "@/lib/un/testgen";
 import { appendGenLog, buildScenario, buildSopScenario, defaultChat, loadGenLog } from "@/lib/un/testgen-store";
@@ -74,7 +78,7 @@ export async function POST(request: Request, { params }: Ctx) {
   const may = who.decide(act === "generate" || act === "write" || act === "refresh_plan" || act === "refresh_apply" || act === "import_md" || act === "review_apply" || act === "triage_failures" ? "scenario.propose" : act === "rule" ? "goals.approve" : "scenario.edit");
   if (!may.ok) return forbidden(may.reason);
   if (!profile) return bad("profile is required");
-  if (!["generate", "write", "accept", "reject", "rule", "refresh_plan", "refresh_apply", "import_md", "accept_many", "retire_stale", "reject_many", "retire_many", "review_apply", "triage_failures", "apply_triage"].includes(String(act))) return bad("Unknown action");
+  if (!["generate", "write", "accept", "reject", "rule", "refresh_plan", "refresh_apply", "import_md", "accept_many", "retire_stale", "reject_many", "retire_many", "review_apply", "triage_failures", "apply_triage", "fill_gaps"].includes(String(act))) return bad("Unknown action");
   if (!(await loadUseCase(who.org_id!, id))) return notFound();
   const need = await requiredFor(who.org_id!, id, profile);
   if (!need.ok) return NextResponse.json({ error: need.error }, { status: need.status });
@@ -441,6 +445,58 @@ export async function POST(request: Request, { params }: Ctx) {
       cur = [...cur, entry]; st = replayTestSet(cur); retired++;
     }
     return NextResponse.json({ ok: true, retired, skipped, needs_reapproval: retired > 0 });
+  }
+
+  if (act === "fill_gaps") {
+    // A task short of tests is filled WITHOUT a model: variants of tests that already passed in a run (the same situation, the same expected result and checks, other identifiers), each validated like a
+    // person's test and added to the set at once. A model-written test can fail again; a variant of a passed test means what its source meant. The set then needs approving again.
+    if (!need.sop) return NextResponse.json({ error: "Filling gaps is for a job profile of an uploaded SOP." }, { status: 409 });
+    const sop = need.sop;
+    const mayPropose = who.decide("scenario.propose");
+    if (!mayPropose.ok) return forbidden(mayPropose.reason);
+    const pstate = replayParams(await loadParamLog(who.org_id!, id, profile));
+    const minTests = (pstate.approved ?? pstate.pending)?.params.min_tests_per_task ?? DEFAULT_PARAMS.min_tests_per_task;
+    const taskIds = sop.profile.tasks.map((t) => t.id);
+    const short = thinTasks(tstate.blueprints, [], minTests, taskIds);
+    if (!short.length) return NextResponse.json({ ok: true, added: [], skipped: [], still_short: [], note: "No task is short of tests." });
+    // what already passed: the latest run of this job profile that has results, and only a test whose every run passed
+    const jobs = await listSopPilots({ orgId: who.org_id!, useCaseId: id, profile }, 4).catch(() => []);
+    const results = jobs.map((j) => j.retained?.results ?? j.rounds.at(-1)?.results ?? []).find((r) => r.length) ?? [];
+    if (!results.length) return NextResponse.json({ error: "No run of this job profile has finished yet, so there is no passed test to build on. Run a baseline first." }, { status: 409 });
+    const failedIds = new Set(results.filter((r) => !r.passed).map((r) => r.id));
+    const passedIds = new Set(results.filter((r) => r.passed && !failedIds.has(r.id)).map((r) => r.id));
+    const taken = new Set<string>([
+      ...tstate.blueprints.filter((x) => x.gen?.input.kind === "sop").map((x) => requestKey(String((x.gen!.input as { request?: string }).request ?? ""))),
+      ...gstate.proposals.map((p) => requestKey(String((p.case.input as { request?: string }).request ?? ""))),
+    ]);
+    const used = new Set<string>([...gstate.proposals.map((p) => p.case.id), ...tstate.blueprints.map((x) => x.gen?.case_id).filter((x): x is string => !!x)]);
+    let cur = tlog, st = tstate;
+    const added: { task: string; title: string; from: string; changed: string[] }[] = [];
+    const skipped: string[] = [];
+    for (const t of short) {
+      const patterns: Pattern[] = tstate.blueprints.filter((x) => x.status === "active" && x.family !== "authority" && x.gen?.input.kind === "sop" && x.gen.input.task === t.task && passedIds.has(x.id)).map((x) => ({
+        id: x.id, title: x.title, family: x.family, task: t.task, request: String((x.gen!.input as { request?: string }).request ?? ""), outcome: x.gen!.expect.outcome, checks: x.gen!.expect.assertions,
+      }));
+      const variants = planGapFill({ patterns, missing: t.missing, taken });
+      if (!variants.length) skipped.push(`${t.task}: no passed test with a person or a reference number to vary${patterns.length ? "" : " (no test of this task passed in the last run)"}`);
+      for (const v of variants) {
+        const bt = buildSopScenario(need.sopId, sop, v.task, used);
+        if (!bt.ok) { skipped.push(`${v.title}: ${bt.error}`); continue; }
+        const w = writtenCase({ task: v.task, family: v.family, title: v.title, request: v.request, outcome: v.outcome, checks: v.checks as Parameters<typeof writtenCase>[0]["checks"], reason: `A variant of the test "${v.fromTitle}", which passed in the last run: the same situation, the same expected result and the same checks, with other people and reference numbers. Written without a model to fill a task short of tests; nothing about the expectation was changed.`, by: "gap fill (variant)" }, bt.ctx, used);
+        if (!w.ok) { skipped.push(`${v.title}: ${w.reason}`); continue; }
+        const fail = await writeGen("generated", { scenario_id: bt.scenario.id, model: w.case.model, prompt_hash: "", calls: 0, repair: null, cases: [w.case], rejected: [], gaps: [], refused: null });
+        if (fail) return fail;
+        used.add(w.case.id); taken.add(requestKey(v.request));
+        const pl = plan(st, need.required, { type: "add", blueprint: { ...blueprintOf(w.case), task: null } }, who.id);
+        if (!pl.ok) { skipped.push(`${v.title}: ${pl.error}`); continue; }
+        const entry = appendTest(cur[cur.length - 1] ?? null, pl.kind, actor, pl.payload, new Date().toISOString());
+        const err = await appendTestLog(who.org_id!, id, profile, entry);
+        if (err) return NextResponse.json({ error: /duplicate|unique/i.test(err) ? "Someone else changed the test set just now; reload and try again" : err, added, skipped }, { status: /duplicate|unique/i.test(err) ? 409 : 500 });
+        cur = [...cur, entry]; st = replayTestSet(cur);
+        added.push({ task: v.task, title: v.title, from: v.fromTitle, changed: v.changed });
+      }
+    }
+    return NextResponse.json({ ok: true, added, skipped, still_short: thinTasks(st.blueprints, [], minTests, taskIds), needs_reapproval: added.length > 0 });
   }
 
   if (act === "write") {

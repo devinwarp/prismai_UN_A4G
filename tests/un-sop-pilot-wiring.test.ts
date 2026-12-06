@@ -26,16 +26,16 @@ test("a step that would pass a limit is refused before any call, naming which li
   assert.deepEqual(checkBudget({ jobCalls: 198, dayCalls: 198, planned: 2, limits }), { ok: true }, "exactly at the limit is allowed");
   const run = checkBudget({ jobCalls: 199, dayCalls: 199, planned: 3, limits });
   assert.equal(run.ok, false);
-  if (!run.ok) { assert.equal(run.scope, "run"); assert.match(run.message, /199 of its 200 model calls/); assert.match(run.message, /SOP_PILOT_RUN_CALLS/); }
+  if (!run.ok) { assert.equal(run.scope, "run"); assert.match(run.message, /199 of its 200 model calls/); assert.match(run.message, /Raise the limit with the button on the Pilot page and continue the run/); }
   const day = checkBudget({ jobCalls: 10, dayCalls: 599, planned: 3, limits });
   assert.equal(day.ok, false);
   if (!day.ok) { assert.equal(day.scope, "day"); assert.match(day.message, /599 of its 600/); assert.match(day.message, /tomorrow/); }
 });
 
 test("a whole run is refused at the start when it cannot finish inside its limit", () => {
-  assert.equal(plannedRunCalls("pilot", 6, 1), 6 + 6, "every test, and the query plan of each");
-  assert.equal(plannedRunCalls("tune", 6, 5), 6 + 4 * 7 + 6, "the baseline, then per further round one tuning call and every test, and the query plan of each test");
-  assert.equal(plannedRunCalls("certify", 6, 1, 3), 18 + 6);
+  assert.equal(plannedRunCalls("pilot", 6, 1), 6 * 2, "every test, and the query plan of each");
+  assert.equal(plannedRunCalls("tune", 6, 5), 6 * 2 + 4 * (6 * 2 + 1), "the baseline, then per further round one tuning call and every test, each test run with its query plan");
+  assert.equal(plannedRunCalls("certify", 6, 1, 3), 18 * 2);
   assert.ok(plannedRunCalls("tune", 20, 12) > DEFAULT_RUN_CALLS, "a large profile with many rounds exceeds the default");
 });
 

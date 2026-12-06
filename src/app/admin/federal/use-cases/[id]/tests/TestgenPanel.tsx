@@ -83,6 +83,18 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
   // the tasks short of the minimum per task: one request each, for exactly the number missing
   const missingTotal = thin.reduce((n, t) => n + t.missing, 0);
   const generateMissing = () => runJobs(thin.map((t) => ({ task: t.task, label: `${t.task} +${t.missing}`, body: { more: t.missing } })));
+  // a task short of tests is filled in one request, without a model: variants of tests that passed in the last run, added to the set at once
+  const [fillNote, setFillNote] = useState<string | null>(null);
+  const fillGaps = async () => {
+    setBusy(true); setError(null); setFillNote(null);
+    const res = await fetch(`/api/admin/un/use-cases/${useCaseId}/testgen`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile, action: "fill_gaps" }) });
+    const d = (await res.json().catch(() => ({}))) as { error?: string; added?: { task: string; title: string }[]; skipped?: string[]; still_short?: { task: string; missing: number }[] };
+    setBusy(false);
+    if (!res.ok) { setError(d.error ?? tr(lang, "tg.failed", "The request failed.")); return; }
+    const n = d.added?.length ?? 0;
+    setFillNote(`${n} ${n === 1 ? "test" : "tests"} added to the set${n ? ` (${[...new Set((d.added ?? []).map((a) => a.task))].join(", ")})` : ""}.${d.still_short?.length ? ` Still short: ${d.still_short.map((t) => `${t.task} +${t.missing}`).join(", ")}.` : ""}${d.skipped?.length ? ` Not added: ${d.skipped.join("; ")}` : ""}${n ? " The set needs approving again." : ""}`);
+    router.refresh();
+  };
   // a fixed locale and zone, so the server and the browser render the same text
   const when = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(iso));
   const newestFirst = [...state.proposals].sort((a, b) => b.generated_at.localeCompare(a.generated_at));
@@ -109,6 +121,9 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
           <button type="button" className={btnPrimary} disabled={busy || thin.length === 0 || !chain.ok || !!storeError} onClick={() => void generateMissing()} data-testid="generate-missing">
             {thin.length === 0 ? tr(lang, "tg.thin.none", "No task is short of tests") : `${tr(lang, "tg.thin.go", "Generate the missing tests")} (${missingTotal}: ${thin.map((t) => `${t.task} +${t.missing}`).join(", ")})`}
           </button>
+          <button type="button" className={btnPrimary} disabled={busy || thin.length === 0 || !chain.ok || !!storeError} onClick={() => void fillGaps()} data-testid="fill-gaps">
+            {thin.length === 0 ? tr(lang, "tg.fill.none", "No gap to fill") : `${tr(lang, "tg.fill.go", "Fill the gaps from tests that passed")} (${missingTotal})`}
+          </button>
           <button type="button" className={btnGhost} disabled={busy || pending.length === 0 || !chain.ok || !!storeError} onClick={generateAll}>
             {pending.length === 0 ? tr(lang, "tg.all.none", "No pending tasks") : `${tr(lang, "tg.all", "Generate for all pending tasks")} (${pending.length}: ${pending.map(labelOf).join(", ")})`}
           </button>
@@ -119,6 +134,8 @@ export function TestgenPanel({ useCaseId, profile, state, chain, tasks, model, m
       {mayPropose && minTests > 0 && <p className="mt-2 max-w-[68ch] text-xs text-ink-soft" data-testid="thin-note">{tr(lang, "tg.thin.note", "The verdict parameters ask for at least")} {minTests} {tr(lang, "tg.thin.note2", "tests of each task that call the model. Authority tests do not count: Sijil blocks them before the model runs. The button asks for exactly the number each task is short of, different from the tests it already has or has waiting.")}</p>}
       {mayPropose && !writing && <button type="button" className={`${btnGhost} mt-3`} onClick={() => setWriting("new")}>{tr(lang, "wt.open", "Write a test yourself")}</button>}
       {mayPropose && writing && <WriteTest key={writing === "new" ? "new" : writing.revises} useCaseId={useCaseId} profile={profile} tasks={tasks} prefill={writing === "new" ? null : writing} onClose={() => setWriting(null)} />}
+      {mayPropose && thin.length > 0 && <p className="mt-2 max-w-[68ch] text-xs text-ink-soft" data-testid="fill-note">{tr(lang, "tg.fill.note", "Fill the gaps builds each missing test from a test of the same task that passed in the last run: the same situation, expected result and checks, with other people and reference numbers. No model is called, so it does not fail or need repeating. The tests are added to the set and the set needs approving again.")}</p>}
+      {fillNote && <p role="status" className="mt-2 text-sm" data-testid="fill-result">{fillNote}</p>}
       {error && <p role="alert" className="mt-2 text-sm" style={{ color: "var(--color-v-nogo)" }}>{error}</p>}
       {steps && (
         <ul className="mt-3 space-y-1 text-sm" role="status" aria-live="polite">
