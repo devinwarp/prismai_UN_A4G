@@ -489,6 +489,8 @@ export async function POST(request: Request, { params }: Ctx) {
     if (!raised.ok) return bad(raised.error);
     const limits = raised.limits;
     const need = plannedRunCalls(mode, suite.cases.length, limit, reps);
+    // a dry run (the master control of the Pilot page asks every job profile before it starts any): every check above, the size of the run and the limits in force, and nothing is started
+    if (body.dry_run === true) return NextResponse.json({ ok: true, dry_run: true, tests: suite.cases.length, need, limit_run: inForce.run, limit_day: inForce.day, day_calls: await daySpentCalls(scope.orgId, scope.useCaseId) });
     if (need > limits.run) return NextResponse.json({ error: `This run needs about ${need} model calls (${suite.cases.length} approved tests${mode === "tune" ? `, up to ${limit} rounds` : mode === "certify" ? `, each run ${reps} times` : ""}) and the limit is ${limits.run} per run. Raise the limit with the button below (the process owner, entity admin or governance admin can), approve fewer tests, or use fewer rounds.`, limit_needed: need }, { status: 409 });
     // the tests the failure review found wrong, or found the SOP unclear about, are not the agent's to fix: tuning leaves them out
     const skipTuning: string[] = mode === "tune" ? await (async () => {
