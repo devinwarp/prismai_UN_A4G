@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { SopPilotJob } from "./sop-pilot";
+import { judgeCallsSince, limitsFromEnv, limitsToday, type PilotLimits } from "./sop-pilot-budget";
 
 export interface PilotScope { orgId: string; useCaseId: string; profile: string }
 interface JobRow { id: string; job: SopPilotJob; revision: number; lease_until: string | null }
@@ -45,10 +46,24 @@ export async function changeSopPilot(scope: PilotScope, row: JobRow, job: SopPil
   return !!data;
 }
 
-/** Model calls made today (UTC) by every Pilot run of this use case, for the daily limit. A run counts on the day it started. */
-export async function daySpentCalls(orgId: string, useCaseId: string, now = new Date()): Promise<number> {
-  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+const dayStart = (now: Date) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+
+/** Today's (UTC) Pilot runs of a use case, as the runs saved them. A run counts on the day it started. */
+async function jobsToday(orgId: string, useCaseId: string, now: Date): Promise<SopPilotJob[]> {
   const { data, error } = await createAdminClient().from("un_sop_pilot_jobs").select("started_at,job").eq("org_id", orgId).eq("use_case_id", useCaseId);
   if (error) throw storeError(error);
-  return ((data ?? []) as { started_at: string; job: SopPilotJob }[]).filter((r) => Date.parse(r.started_at) >= start).reduce((n, r) => n + (Number(r.job?.calls) || 0), 0);
+  return ((data ?? []) as { started_at: string; job: SopPilotJob }[]).filter((r) => Date.parse(r.started_at) >= dayStart(now)).map((r) => r.job);
+}
+
+/** Model calls made today (UTC) for a use case, for the daily limit: every Pilot run, and every goal judging pass (the judge's calls were left out before). */
+export async function daySpentCalls(orgId: string, useCaseId: string, now = new Date()): Promise<number> {
+  const pilot = (await jobsToday(orgId, useCaseId, now)).reduce((n, j) => n + (Number(j?.calls) || 0), 0);
+  const { data, error } = await createAdminClient().from("un_goal_review_log").select("kind,at,payload").eq("org_id", orgId).eq("use_case_id", useCaseId).eq("kind", "judged").gte("at", new Date(dayStart(now)).toISOString());
+  if (error) throw new Error("The goal judging calls of today could not be read.");
+  return pilot + judgeCallsSince((data ?? []) as { kind: string; at: string; payload: unknown }[], dayStart(now));
+}
+
+/** The limits in force for this use case today: the host's, or the higher ones a person set on a run that started today. */
+export async function dayLimits(orgId: string, useCaseId: string, now = new Date()): Promise<PilotLimits> {
+  return limitsToday(limitsFromEnv(), await jobsToday(orgId, useCaseId, now));
 }

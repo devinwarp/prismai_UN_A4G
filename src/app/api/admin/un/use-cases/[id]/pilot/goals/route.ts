@@ -4,7 +4,7 @@ import { bad, forbidden, notFound, requirePermission } from "@/lib/api-auth";
 import { resolveApprover } from "@/lib/un/approvers";
 import { approversForUseCase } from "@/lib/un/approvers-store";
 import { factsOf, loadGov, reviewerGatesOf } from "@/lib/un/gates-store";
-import { appendReview, applyGoals, judgeTests, planReview, replayReviews, testsToJudge, verifyReviews, type Override, type ReviewAction } from "@/lib/un/goal-judge";
+import { appendReview, applyGoals, checksFor, judgeTests, planReview, replayReviews, testsToJudge, verifyReviews, type Override, type ReviewAction } from "@/lib/un/goal-judge";
 import { loadAttachedSop } from "@/lib/un/profiles-store";
 import { loadSop } from "@/lib/un/sop-kb";
 import { loadTargetLog } from "@/lib/un/target-store";
@@ -21,6 +21,8 @@ import { replayTestSet } from "@/lib/un/test-sets";
 import { loadParamLog } from "@/lib/un/verdict-param-store";
 import { paramsHash, replayParams } from "@/lib/un/verdict-params";
 import { chatCompletion, CHAT_MODEL } from "@/lib/llm";
+import { checkJudgeBudget, plannedJudgeCalls } from "@/lib/un/sop-pilot-budget";
+import { dayLimits, daySpentCalls } from "@/lib/un/sop-pilot-store";
 
 /** A pilot and a goal judgment make many calls; allow a long hosted request (seconds). */
 export const maxDuration = 300;
@@ -89,7 +91,13 @@ export async function POST(request: Request, { params }: Ctx) {
     // the judge is shown the SOP passages each run cited, so it can check a figure against the source instead of guessing
     const sopId = await loadAttachedSop(who.org_id!, id);
     const passages = new Map((sopId ? loadSop(sopId).chunks : []).map((c) => [c.chunk_id, c.text.split("\n").slice(1).join("\n")] as const));
-    const judgments = await judgeTests(({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], maxTokens: 1500, timeoutMs: 60_000, seed: 7, think: true, model }), goals, testsToJudge(pilot.run_records, titles, passages));
+    // judging is model calls like a Pilot run: counted in the day's figure and checked against the limits before the first call
+    const toJudge = testsToJudge(pilot.run_records, titles, passages);
+    let budget;
+    try { budget = checkJudgeBudget({ dayCalls: await daySpentCalls(who.org_id!, id), planned: plannedJudgeCalls(toJudge.filter((t) => checksFor(goals, t).length > 0).length), limits: await dayLimits(who.org_id!, id) }); }
+    catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : "The model calls made today could not be read" }, { status: 503 }); }
+    if (!budget.ok) return NextResponse.json({ error: budget.message }, { status: 429 });
+    const judgments = await judgeTests(({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], maxTokens: 1500, timeoutMs: 60_000, seed: 7, think: true, model }), goals, toJudge);
     action = { type: "judge", pilot_id: pilotId, model, judgments, goals };
   } else if (act === "approve") {
     const a = resolveApprover(b.approver, await approversForUseCase(who.org_id!, id));
