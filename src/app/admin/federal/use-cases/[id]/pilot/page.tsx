@@ -21,6 +21,8 @@ import { card, scrollFocus, VerdictBadge } from "../../../_components/ui";
 import { AgentLine } from "./AgentLine";
 import { GeneratedCases } from "./GeneratedCases";
 import { GoalReview } from "./GoalReview";
+import { RunAllPanel } from "./RunAllPanel";
+import type { JudgeTarget } from "@/lib/un/run-all";
 import { RunPilot } from "./PilotControls";
 import { CostSection } from "../CostSection";
 import { ToolListNotice } from "../ToolListNotice";
@@ -74,6 +76,15 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
       });
     } catch { return []; }
   }))).flat();
+  // what each job profile's latest report says about judging, for the master control (a profile with no report cannot be judged; a judged one waits for a person's approval)
+  const judgeTargets: JudgeTarget[] = reference || profiles.length < 2 ? [] : await Promise.all(profiles.map(async (p): Promise<JudgeTarget> => {
+    try {
+      const orig = (await loadPilots(profile.org_id!, id, p.name)).find((x) => !x.basis);
+      if (!orig) return { profile: p.name, pilotId: null, state: "no_report" };
+      const r = replayReviews(await loadReviewLog(profile.org_id!, id, p.name)).reviews[orig.id];
+      return { profile: p.name, pilotId: orig.id, state: !r ? "not_judged" : r.approved ? "approved" : "waiting_for_approval" };
+    } catch { return { profile: p.name, pilotId: null, state: "no_report" }; }
+  }));
   const pilots = current ? await loadPilots(profile.org_id, id, current.name) : [];
   const last = pilots[0] ?? null;
   const original = pilots.find((p) => !p.basis) ?? null;
@@ -114,6 +125,7 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
           <section className={`${card} mt-6`}><p className="text-sm font-medium"><T k="ts.none" en="Attach an SOP and tick Automate on a job profile first: tests are written for the agent that will do its work." /></p></section>
         ) : (
           <>
+            {!reference && profiles.length > 1 && <RunAllPanel useCaseId={id} profiles={profiles.map((p) => p.name)} judge={judgeTargets} mayRun={mayRun} mayTune={mayTune} mayRaise={perms.can("pilot.limit", id)} />}
             <nav aria-label="Job profile" className="mt-6 flex flex-wrap gap-2">
               {profiles.map((p) => (
                 <Link key={p.name} href={`/admin/federal/use-cases/${id}/pilot?profile=${encodeURIComponent(p.name)}`} aria-current={p.name === current.name ? "page" : undefined} className={`rounded-full border px-3 py-1 text-sm ${p.name === current.name ? "border-ink font-medium" : "border-line"}`}>{p.name}</Link>
