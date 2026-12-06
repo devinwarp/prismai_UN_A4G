@@ -16,7 +16,16 @@ export type Probe = { profile: string; ok: true; tests: number; need: number; li
 
 /** What the page knows about a profile's report, for judging: no report yet, not judged, judged and waiting for a person, or approved. */
 export type JudgeState = "no_report" | "not_judged" | "waiting_for_approval" | "approved";
-export interface JudgeTarget { profile: string; pilotId: string | null; state: JudgeState }
+export interface JudgeTarget { profile: string; pilotId: string | null; state: JudgeState; /** Certified for the tests approved now: the master baseline, tuning and certify leave it out. */ settled?: boolean }
+
+/** Why the master baseline, tuning and certify leave a certified profile out. */
+export const SETTLED_WHY = "already certified for its current tests, so it is left out. It is included again when its tests change (a new test or a top-up). Its own buttons still work.";
+
+/** Is a job profile finished with baseline, tuning and certify? Yes when it has a certified run with a recorded report for the SAME tests that are approved now. Once its tests change (a new test
+ * is added, one is replaced), the approved set is a different one and the profile is no longer settled: a top-up or a new run is then a deliberate choice. A set that is a draft is never settled. */
+export function isSettled(o: { certified: { testHash: string } | null; approvedHash: string | null; draft: boolean }): boolean {
+  return !!o.certified && !!o.approvedHash && !o.draft && o.certified.testHash === o.approvedHash;
+}
 
 export interface PlanRow { profile: string; ready: boolean; reason: string | null; tests: number | null; need: number }
 export interface Plan {
