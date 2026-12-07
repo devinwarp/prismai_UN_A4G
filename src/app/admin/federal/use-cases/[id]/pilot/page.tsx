@@ -21,7 +21,9 @@ import { card, scrollFocus, VerdictBadge } from "../../../_components/ui";
 import { AgentLine } from "./AgentLine";
 import { GeneratedCases } from "./GeneratedCases";
 import { GoalReview } from "./GoalReview";
+import { ReleaseTag } from "./ReleaseTag";
 import { RunAllPanel } from "./RunAllPanel";
+import { loadRelease } from "@/lib/un/release-store";
 import { isSettled, type JudgeTarget } from "@/lib/un/run-all";
 import { RunPilot } from "./PilotControls";
 import { CostSection } from "../CostSection";
@@ -96,6 +98,8 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
   }));
   const pilots = current ? await loadPilots(profile.org_id, id, current.name) : [];
   const last = pilots[0] ?? null;
+  // whether anything still blocks approval, shown as a tag at the top once the profile has a report (the gate is use-case wide); the page shows without it when the gate cannot be read
+  const release = current && !reference && last ? await loadRelease(profile.org_id, id).catch(() => null) : null;
   const original = pilots.find((p) => !p.basis) ?? null;
   const reviewLog = original && current ? await loadReviewLog(profile.org_id, id, current.name) : [];
   const review = original ? (replayReviews(reviewLog).reviews[original.id] ?? null) : null;
@@ -129,6 +133,7 @@ export default async function PilotPage({ params, searchParams }: { params: Prom
         <h1 className="font-display mt-2 text-3xl font-medium tracking-tight sm:text-4xl">{reference ? <TV k="pi.h1" en="What the pilot of {uc} measured" v={{ uc: uc.ext_id }} /> : <>Pilot for {uc.ext_id}</>}</h1>
         {reference && <p className="mt-3 max-w-[68ch] text-base text-ink-soft"><T k="pi.lede" en="The approved tests run on the real agent, under the approved thresholds. Tests with no executable case are listed, not scored. The verdict below rests on the measured gates only; reviewer gates are not recorded here yet." /></p>}
         <p className="mt-3"><Link className="text-sm underline" href={`/admin/federal/use-cases/${id}/tests${current ? `?profile=${encodeURIComponent(current.name)}` : ""}`}><T k="pi.tests" en="Tests and verdict parameters" /></Link>{reference && <Link className="ms-4 text-sm underline" href={`/admin/federal/use-cases/${id}/improve`}><T k="im.link" en="Improve the agent" /></Link>}</p>
+        {release && <ReleaseTag id={id} release={release} profile={current?.name ?? null} />}
 
         {!current ? (
           <section className={`${card} mt-6`}><p className="text-sm font-medium"><T k="ts.none" en="Attach an SOP and tick Automate on a job profile first: tests are written for the agent that will do its work." /></p></section>
