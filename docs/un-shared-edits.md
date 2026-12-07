@@ -295,3 +295,21 @@ New files: `src/lib/un/sop-serve.ts` (the one call that serves an SOP case, shar
 - `src/app/admin/federal/use-cases/[id]/production/page.tsx`: reads `?synthetic=1` and shows `UsabilityPanel` after the deployed-snapshot section, only when `PRISM_USE=1` and an SOP agent is deployed.
 - `src/lib/un/i18n/dict.ts`: merges `USE_AR`.
 - `src/lib/supabase/offline.ts`: the offline query stand-in gains `gte` (the use log is read by time window).
+
+## Demo menu, step 0 (8 Dec)
+
+New files: `src/lib/un/demo-cases.ts` (pure: UC01 and UC02 as the one definition of the demo use cases, and the Demo pages list), `src/lib/un/i18n/demo-ar.ts`, `src/app/admin/federal/demo/page.tsx` (the Demo hub, for people who read every use case), `tests/un-demo-menu.test.ts`. Edited shared files: `src/app/admin/MainNav.tsx` (Decisions and its `also` paths, plus Outside, Compare and Tuning, move under a new Demo entry with a "Simulated" badge; Agents keeps its slot until Step 3 replaces it with Results), `src/app/admin/federal/page.tsx` (the dashboard rows and counts leave out UC01 and UC02; the "Tuning" shortcut still looks at the unfiltered list), `src/lib/un/palette.ts` and `src/app/admin/federal/_components/CommandPalette.tsx` (Demo pages as Go-to lines), `src/lib/un/i18n/dict.ts` (merges `DEMO_AR`), `docs/accessibility-check.md` (regenerated). No data, log or eval set is changed; old URLs work.
+# Shared-file edits (dashboard "Blocked by" and country in the use-case header)
+
+New code: `src/lib/un/blocked-by.ts`, `src/lib/un/entity-country-cached.ts`, `src/lib/un/i18n/blocked-ar.ts`, `tests/un-blocked-by.test.ts`. Edits to existing files:
+
+- `src/app/admin/federal/FederalPanel.tsx`: a "Blocked by" column (first stage waiting on a person, from the journey the row already has) and its cell.
+- `src/app/admin/federal/use-cases/[id]/layout.tsx`, `UseCaseHeader.tsx`: the entity's country in the header (one cached country-log read per request).
+- `src/lib/un/i18n/dict.ts`: spreads `BLOCKED_AR`.
+## Rule set follows the entity's country (fix/country-ruleset)
+
+New files: `src/lib/un/entity-ruleset.ts` (`rulesetForEntity(state, entity)`, pure), `tests/un-entity-ruleset.test.ts` (includes a source pin: every `effectiveGates` call passes a `ruleset`). Edited shared files, each only to pass the entity's rule set to `effectiveGates` (it used to fall back to the UAE set for every use case):
+- `src/lib/un/gates-store.ts`: new `rulesetOfEntity(orgId, entity)`; `effectiveFor` passes it.
+- `src/lib/un/evidence-store.ts`, `src/lib/un/journey-gates.ts` (new `ruleset` argument), `src/lib/un/journey-store.ts` (reads the country state once for the whole list), `src/lib/un/gates-rerun.ts`.
+- `src/lib/un/gates.ts`: `affectedUseCases` accepts an optional `ruleset` per use case.
+- `src/app/admin/federal/page.tsx` (gates-added count), `src/app/admin/federal/use-cases/[id]/page.tsx`, `.../tuning/page.tsx`, `src/app/api/admin/un/use-cases/[id]/gates/route.ts`, `.../tuning/approve/route.ts`.

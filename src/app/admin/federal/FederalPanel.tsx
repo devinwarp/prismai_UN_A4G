@@ -10,7 +10,9 @@ import WorkIcon from "./_components/WorkIcon";
 import type { Automation } from "@/lib/un/automation";
 import { tr } from "@/lib/un/i18n/dict";
 import { StartHere, Tour, TourButton, type StartStep, type TourStep } from "./_components/Coach";
-import { JourneyLine } from "./_components/JourneyBar";
+import { JourneyLine, STAGE_EN } from "./_components/JourneyBar";
+import { blockedBy } from "@/lib/un/blocked-by";
+import { REASON_EN } from "@/lib/un/journey";
 import type { Journey } from "@/lib/un/journey";
 import { EntityStrip, QuadrantVerdictMatrix, StagePipeline, VerdictMix, type VerdictFilter } from "./_components/charts";
 import { VerdictBadge, btnPrimary, field } from "./_components/ui";
@@ -409,6 +411,7 @@ export default function FederalPanel({
                 <th scope="col" className={`${th} min-w-[7.5rem] text-center`}>{tr(lang, "wk.col", "Work by")}</th>
                 <th scope="col" className={th}>{tr(lang, "ua.col.verdict", "Verdict")}</th>
                 <th scope="col" className={th}><T k="jb.col" en="Journey" /></th>
+                <th scope="col" className={th}>{tr(lang, "bb.col", "Blocked by")}</th>
                 <th scope="col" className={th}><T k="rc.col" en="Run cost · time" /></th>
                 <th scope="col" className="px-2 text-center font-normal">{tr(lang, "hl.compliant", "Aligned")}</th>
                 <th scope="col" className="px-2 pe-4 text-center font-normal desk:pe-3">{tr(lang, "rr.col", "Rerun")}</th>
@@ -469,6 +472,7 @@ export default function FederalPanel({
                     )}
                   </td>
                   <td className="px-2 whitespace-nowrap">{journeys[u.id] ? <JourneyLine journey={journeys[u.id]} compact /> : null}</td>
+                  <td className="px-2 text-xs" data-testid="blocked-by"><BlockedByCell lang={lang} j={journeys[u.id]} /></td>
                   <td className="px-2 whitespace-nowrap"><RunCostCell cost={runCosts[u.id]} ext={u.ext_id} /></td>
                   <td className="px-2 text-center">
                     <span aria-label={fill(tr(lang, "ua.row.compl", "Aligned {id}: {yn}"), { id: ltr(u.ext_id), yn: u.compliant ? tr(lang, "ua.yes", "yes") : tr(lang, "ua.no", "no") })} title={tr(lang, "ua.row.compl.h", "Assumed until the Sijil attestation is integrated")}>{u.compliant ? "✓" : "–"}</span>
@@ -478,7 +482,7 @@ export default function FederalPanel({
                 );
               })}
               {!filtered.length && !emptyState && (
-                <tr><td colSpan={13} className="px-4 py-10 text-center text-ink-soft">
+                <tr><td colSpan={14} className="px-4 py-10 text-center text-ink-soft">
                   {useCases.length ? <>{noVerdicts && !filtering ? null : <>{tr(lang, "ua.reg.nomatch", "No use case matches.")} <button type="button" onClick={clear} className="font-medium underline">{tr(lang, "ua.f.clear", "Clear filters")}</button></>}</> : <>{tr(lang, "ua.reg.empty", "No use cases yet. Import a CSV below (a sample is in")} <bdi dir="ltr">data/un-use-cases.csv</bdi>{tr(lang, "ua.reg.empty2", ").")}</>}
                 </td></tr>
               )}
@@ -494,5 +498,20 @@ export default function FederalPanel({
       </section>
       <Tour steps={TOUR} open={tour} onClose={() => setTour(false)} />
     </div>
+  );
+}
+
+/** The first stage that waits on a person or has stopped the road, in words and a glyph (never colour alone). Worked out from the journey the row already has. */
+function BlockedByCell({ lang, j }: { lang: Parameters<typeof tr>[0]; j: Journey | undefined }) {
+  const b = blockedBy(j);
+  if (b.state === "none") return <span className="text-ink-soft">–</span>;
+  if (b.state === "clear") return <span><span aria-hidden className="text-lit-deep">✓ </span>{tr(lang, "bb.clear", "Nothing blocks")}</span>;
+  const stage = tr(lang, `jb.stage.${b.stage}`, STAGE_EN[b.stage]);
+  return (
+    <span className="block max-w-[14rem] whitespace-normal">
+      <span aria-hidden className="text-ember">✕ </span>
+      {b.state === "stopped" ? fill(tr(lang, "bb.stopped", "Stopped: {s}"), { s: stage }) : fill(tr(lang, "bb.blocked", "Blocked: {s}"), { s: stage })}
+      {b.reason && <span className="block text-ink-soft">{tr(lang, `jb.r.${b.reason}`, REASON_EN[b.reason])}</span>}
+    </span>
   );
 }

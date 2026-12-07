@@ -1,13 +1,13 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { HitlFacts } from "./hitl.ts";
 import { effectiveGates, type Effective } from "./gates";
-import { factsOf, loadGov } from "./gates-store";
+import { factsOf, loadGov, rulesetOfEntity } from "./gates-store";
 import type { RunRow } from "./runs";
 import { evidenceScenarioId } from "./evidence-scenario";
 import { profileIndex } from "./sop-version-store";
 import type { UnUseCaseState } from "./model";
 
-type Uc = Pick<UnUseCaseState, "id" | "ext_id" | "client_facing" | "affects_rights" | "irreversible">;
+type Uc = Pick<UnUseCaseState, "id" | "ext_id" | "entity" | "client_facing" | "affects_rights" | "irreversible">;
 
 /** The risk flags the verdict is judged under: the use case's own, widened by the flags of its ticked SOP job profiles (a flag is on if any ticked profile has it).
  * The same facts the journey's gates stage uses (journey-store.ts), so the evidence a person records and the acceptance the journey reads agree on which gates apply. */
@@ -30,7 +30,7 @@ export async function evidenceFacts(orgId: string, uc: Uc): Promise<HitlFacts> {
 
 export async function evidenceEffective(orgId: string, uc: Uc): Promise<{ facts: HitlFacts; effective: Effective }> {
   const facts = await evidenceFacts(orgId, uc);
-  return { facts, effective: effectiveGates({ ext: uc.ext_id, facts, gov: await loadGov(orgId) }) };
+  return { facts, effective: effectiveGates({ ext: uc.ext_id, facts, ruleset: await rulesetOfEntity(orgId, uc.entity), gov: await loadGov(orgId) }) };
 }
 
 /** The use case's latest evidence run, signed or not, or null. */

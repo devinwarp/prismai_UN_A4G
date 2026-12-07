@@ -7,7 +7,7 @@ import { getUserAndProfile } from "@/lib/auth";
 import { permissionsFor } from "@/lib/un/permissions-server";
 import { evalSetFor } from "@/lib/un/evalset";
 import { approvalBlockers, effectiveGates, evidenceFor } from "@/lib/un/gates";
-import { factsOf, loadGov } from "@/lib/un/gates-store";
+import { factsOf, loadGov, rulesetOfEntity } from "@/lib/un/gates-store";
 import { loadReleaseCached } from "@/lib/un/release-cached";
 import { loadRun } from "@/lib/un/runs";
 import { isUuid } from "@/lib/un/model";
@@ -147,7 +147,7 @@ export default async function TuningPage({ params, searchParams }: { params: Pro
   // the same check the approve route makes (409 otherwise): say it up front instead of offering a button that fails
   let approveBlocked: string | null = null;
   if (state === "ready") {
-    const eff = effectiveGates({ ext: uc.ext_id, facts: factsOf(uc), gov: await loadGov(profile.org_id) });
+    const eff = effectiveGates({ ext: uc.ext_id, facts: factsOf(uc), ruleset: await rulesetOfEntity(profile.org_id, uc.entity), gov: await loadGov(profile.org_id) });
     const run = uc.verdict_run_id ? await loadRun(profile.org_id, uc.verdict_run_id) : null;
     const blockers = approvalBlockers(eff, evidenceFor(eff, uc.ext_id, run?.state.state?.gates ?? {}));
     if (blockers.length) approveBlocked = `Approval needs every effective gate to pass. Not yet passing: ${blockers.map((x) => `${x.label} (${x.status})`).join("; ")}.`;

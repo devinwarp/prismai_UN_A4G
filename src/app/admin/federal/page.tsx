@@ -8,12 +8,14 @@ import { appCountryDeps } from "@/lib/un/country-app";
 import { entityRegistrationReady, loadState } from "@/lib/un/country-actions";
 import type { CountryQuery } from "@/lib/un/country-context";
 import { federalCountryOf } from "@/lib/un/federal-country";
+import { withoutDemoCases } from "@/lib/un/demo-cases";
 import { judgeHome } from "@/lib/un/judge-home";
 import { allCountries, entityCountryOf, entityUseCases, inScope, visibleCountries } from "@/lib/un/country";
 import { loadChunks } from "@/lib/un/kb";
 import { computeDashboard } from "@/lib/un/model";
 import { effectiveGates } from "@/lib/un/gates";
 import { factsOf, loadGov } from "@/lib/un/gates-store";
+import { rulesetForEntity } from "@/lib/un/entity-ruleset";
 import { loadJourneyDetails } from "@/lib/un/journey-store";
 import { sampleSopIdForUseCase } from "@/lib/un/sop/data";
 import { loadEntityRows } from "@/lib/un/entity-store";
@@ -71,7 +73,9 @@ export default async function FederalPage({ searchParams }: { searchParams: Prom
     cs && access.allCases ? entityRegistrationReady(deps, cs, active).catch(() => false) : false,
   ]);
   const hiddenEntities = new Set(entities.filter((entry) => entry.hidden).map((entry) => entry.name));
-  const scoped = (cs ? entityUseCases(cs, useCases, active.id) : useCases).filter((u) => !hiddenEntities.has(u.entity) && (access.allCases || access.caseIds.has(u.id)));
+  const visible = (cs ? entityUseCases(cs, useCases, active.id) : useCases).filter((u) => !hiddenEntities.has(u.entity) && (access.allCases || access.caseIds.has(u.id)));
+  // UC01 and UC02 are simulated demo cases: they live under Demo, not in the table or its counts
+  const scoped = withoutDemoCases(visible);
   // how many of each entity's use cases have an approved set of process targets (the setup strip's fourth step)
   const approvedTargets = new Map<string, number>(access.allCases ? (await loadEntityOverview(profile.org_id).catch(() => [])).map((e) => [e.name, e.use_cases.filter((u) => u.state?.approved).length] as [string, number]) : []);
   const setupEntities = access.allCases ? [...new Set([...scoped.map((u) => u.entity), ...entities.map((e) => e.name), ...Object.keys(ENTITY_GOALS)])]
@@ -83,7 +87,7 @@ export default async function FederalPage({ searchParams }: { searchParams: Prom
       return { name, hasGoals: goals.length > 0, goalsReady: hasMeasuredGoals(goals), targetsApproved: (approvedTargets.get(name) ?? 0) };
     }) : [];
   const initialEntity = typeof entity === "string" && (setupEntities.some((e) => e.name === entity) || scoped.some((u) => u.entity === entity)) ? entity : "";
-  const gatesAdded = Object.fromEntries(scoped.map((u) => [u.ext_id, effectiveGates({ ext: u.ext_id, facts: factsOf(u), gov }).added.length]));
+  const gatesAdded = Object.fromEntries(scoped.map((u) => [u.ext_id, effectiveGates({ ext: u.ext_id, facts: factsOf(u), ruleset: cs ? rulesetForEntity(cs, u.entity) : undefined, gov }).added.length]));
   const activeHasKb = active.built === "precomputed" || (cs?.policies?.[active.id] != null);
   const kbStats = active.built === "precomputed" ? (() => {
     const cc = loadChunks().filter((c) => inScope(c, active));
@@ -164,7 +168,7 @@ export default async function FederalPage({ searchParams }: { searchParams: Prom
             policyReady={hasTarget}
             setupEntities={setupEntities}
             initialEntity={initialEntity}
-            hasLicenceDemo={scoped.some((u) => sampleSopIdForUseCase(u))}
+            hasLicenceDemo={visible.some((u) => sampleSopIdForUseCase(u))}
             policy={shown}
             dashboard={dashboard}
             useCases={scoped}

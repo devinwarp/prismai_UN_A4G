@@ -11,6 +11,7 @@ import { UI_B_AR } from "./ui-b-ar.ts";
 import { UI_C_AR } from "./ui-c-ar.ts";
 import { TESTS_AR } from "./tests-ar.ts";
 import { PILOT_AR } from "./pilot-ar.ts";
+import { BLOCKED_AR } from "./blocked-ar.ts";
 import { DRILLDOWN_AR } from "./drilldown-ar.ts";
 import { TESTGEN_AR } from "./testgen-ar.ts";
 import { TARGETS_AR } from "./targets-ar.ts";
@@ -25,6 +26,7 @@ import { NAV_AR } from "./nav-ar.ts";
 import { PALETTE_AR } from "./palette-ar.ts";
 import { GUIDE_AR } from "./guide-ar.ts";
 import { USE_AR } from "./use-ar.ts";
+import { DEMO_AR } from "./demo-ar.ts";
 
 // Lightweight Arabic/English dictionary for the federal admin UI. Pure, no
 // library. Keys not found fall back to the English text passed by the caller,
@@ -377,9 +379,11 @@ export const AR: Record<string, string> = {
   ...INBOX_AR,
   ...UI_C_AR,
   ...NAV_AR,
+  ...BLOCKED_AR,
   ...PALETTE_AR,
   ...GUIDE_AR,
   ...USE_AR,
+  ...DEMO_AR,
 };
 
 /** Look up a key; fall back to the English text supplied at the call site. */

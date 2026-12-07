@@ -159,11 +159,11 @@ export function evidenceFor(e: Effective, ext: string, runGates: GateState): Gat
 
 /** Use cases whose effective gate set differs between two states, or that carry the changed gate in either
  * (so their verdicts must be re-run as new runs). */
-export function affectedUseCases(ucs: { ext_id: string; facts: HitlFacts }[], before: GovState, after: GovState, changed?: GateId): string[] {
-  const ids = (ext: string, facts: HitlFacts, gov: GovState) => effectiveGates({ ext, facts, gov }).gates.map((g) => g.id).sort();
+export function affectedUseCases(ucs: { ext_id: string; facts: HitlFacts; ruleset?: RuleSet }[], before: GovState, after: GovState, changed?: GateId): string[] {
+  const ids = (ext: string, facts: HitlFacts, gov: GovState, ruleset?: RuleSet) => effectiveGates({ ext, facts, ruleset, gov }).gates.map((g) => g.id).sort();
   return ucs.filter((u) => {
-    const a = ids(u.ext_id, u.facts, before);
-    const b = ids(u.ext_id, u.facts, after);
+    const a = ids(u.ext_id, u.facts, before, u.ruleset);
+    const b = ids(u.ext_id, u.facts, after, u.ruleset);
     return a.join(",") !== b.join(",") || (!!changed && (a.includes(changed) || b.includes(changed)));
   }).map((u) => u.ext_id);
 }

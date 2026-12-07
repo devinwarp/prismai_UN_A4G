@@ -1,4 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { rulesetForEntity } from "./entity-ruleset.ts";
+import { countryState } from "./scope-context";
 import { alignment, type EvalSummary } from "./eval-run";
 import { evalSetFor } from "./evalset";
 import { automationOf, type Automation } from "./automation";
@@ -31,7 +33,7 @@ const group = (rows: Row[] | null): Map<string, Row[]> => {
 const asLog = <T,>(rows: Row[] = []): T[] =>
   rows.map((r) => ({ seq: Number(r.seq), kind: r.kind, at: new Date(String(r.at)).toISOString(), actor: String(r.actor), payload: r.payload, prev_hash: String(r.prev_hash), hash: String(r.hash) }) as T).sort((a, b) => (a as { seq: number }).seq - (b as { seq: number }).seq);
 
-type JourneyUseCase = Pick<UnUseCaseState, "id" | "ext_id" | "verdict" | "verdict_run_id" | "client_facing" | "affects_rights" | "irreversible">;
+type JourneyUseCase = Pick<UnUseCaseState, "id" | "ext_id" | "verdict" | "verdict_run_id" | "entity" | "client_facing" | "affects_rights" | "irreversible">;
 
 /** Journeys and attached SOP IDs for the given use cases, using the same bulk reads. */
 export async function loadJourneyDetails(orgId: string, ucs: JourneyUseCase[]): Promise<{ journeys: Map<string, Journey>; attachedSopIds: Map<string, string>; automation: Map<string, Automation> }> {
@@ -58,7 +60,7 @@ export async function loadJourneyDetails(orgId: string, ucs: JourneyUseCase[]): 
   const attachedSopIds = new Map<string, string>();
   const automation = new Map<string, Automation>();
   // read once for the whole list: reading it per use case made the dashboard one long chain of round trips
-  const [profilesAt, gov] = await Promise.all([profileIndex(orgId).catch(() => null), loadGov(orgId)]);
+  const [profilesAt, gov, cstate] = await Promise.all([profileIndex(orgId).catch(() => null), loadGov(orgId), countryState(orgId)]);
   const versionOf = new Map((sops.data ?? []).map((r: Row) => [String(r.use_case_id), Number(r.version ?? 1) || 1]));
   for (const u of ucs) {
     const sopId = sopOf.get(u.id) ?? null;
@@ -71,7 +73,7 @@ export async function loadJourneyDetails(orgId: string, ucs: JourneyUseCase[]): 
     const r = runs.get(u.id) ?? [];
     out.set(u.id, journeyStatus({
       sop: { attached: !!sopId, profiles: all?.length ?? 0, ticked: on.length, kbOk: sopId ? !!kb.get(kbKey) : false, skills: on.filter((x) => x.skill_sha256).length },
-      gates: await gateAcceptance(orgId, u, gov, tickedFlags(on, all)),
+      gates: await gateAcceptance(orgId, u, gov, tickedFlags(on, all), cstate ? rulesetForEntity(cstate, u.entity) : undefined),
       verdict: u.verdict,
       // the output contract (what each task returns) of each ticked profile; a use case on the licensing reference has its own, so it is not asked
       // a contract log that cannot be read (its migration is not applied) is not a reason to ask anyone to approve: the tests page says what is missing

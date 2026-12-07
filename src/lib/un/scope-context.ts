@@ -10,7 +10,7 @@ import type { Context } from "./authz";
 
 /** The country state of an organisation, read once per request. If it cannot be read the default country applies: the narrow scopes then match only
  * the default country, never more. */
-const countryState = cache(async (orgId: string) => loadState(appCountryDeps(orgId)).then((r) => r.state).catch(() => null));
+export const countryState = cache(async (orgId: string) => loadState(appCountryDeps(orgId)).then((r) => r.state).catch(() => null));
 
 export async function countryOfEntity(orgId: string, entity: string): Promise<string> {
   const state = await countryState(orgId);

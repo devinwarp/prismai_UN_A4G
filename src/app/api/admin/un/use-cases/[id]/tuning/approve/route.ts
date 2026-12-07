@@ -4,7 +4,7 @@ import { bad, notFound, requirePermission } from "@/lib/api-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/un/model";
 import { approvalBlockers, effectiveGates, evidenceFor } from "@/lib/un/gates";
-import { factsOf, loadGov } from "@/lib/un/gates-store";
+import { factsOf, loadGov, rulesetOfEntity } from "@/lib/un/gates-store";
 import { loadLedger } from "@/lib/un/cost-ledger-store";
 import { loadRelease } from "@/lib/un/release-store";
 import { loadRun } from "@/lib/un/runs";
@@ -35,7 +35,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // Every effective gate (rule set, admin-added, use-case-added) must be pass, or waived, before approval.
   if (b.decision === "SIGN") {
-    const eff = effectiveGates({ ext: uc.ext_id, facts: factsOf(uc), gov: await loadGov(who.org_id!) });
+    const eff = effectiveGates({ ext: uc.ext_id, facts: factsOf(uc), ruleset: await rulesetOfEntity(who.org_id!, uc.entity), gov: await loadGov(who.org_id!) });
     const run = uc.verdict_run_id ? await loadRun(who.org_id!, uc.verdict_run_id) : null;
     const blockers = approvalBlockers(eff, evidenceFor(eff, uc.ext_id, run?.state.state?.gates ?? {}));
     if (blockers.length) return NextResponse.json({ error: `Approval needs every effective gate to pass. Not yet passing: ${blockers.map((x) => `${x.label} (${x.status})`).join("; ")}.` }, { status: 409 });

@@ -1,3 +1,4 @@
+import { DEMO_PAGES } from "./demo-cases.ts";
 import type { Journey, StageId, StageState } from "./journey.ts";
 
 // The command palette's matcher (Cmd/Ctrl+K). Pure: no model, no database, no node:* imports (it runs in the browser).
@@ -51,6 +52,11 @@ export function results(entries: Entry[], query: string, t: T, guide = false): E
 export function goEntries(menu: { href: string; k: string; en: string; tools?: boolean }[], tools: boolean, t: T): Entry[] {
   return menu.filter((m) => tools || !m.tools).map((m) => ({ id: `go:${m.href}`, group: "go" as const, label: t(m.k, m.en), href: m.href }));
 }
+
+/** The Demo pages as Go-to lines (the Demo menu entry itself comes from goEntries). Only for someone who reads every use case. */
+// Compare is left out: it is for people who may compare countries, and the hub checks that.
+export const demoEntries = (tools: boolean, t: T): Entry[] =>
+  !tools ? [] : DEMO_PAGES.filter((p) => !p.canCompare && p.href !== "/admin/federal/evals").map((p) => ({ id: `demo:${p.href}`, group: "go" as const, label: t(p.k, p.en), hint: t("nav.m.demo", "Demo"), keywords: "demo simulated", href: p.href }));
 
 export const caseEntries = (ucs: { id: string; ext_id: string; title: string }[], t: T): Entry[] =>
   ucs.map((u) => ({ id: `uc:${u.id}`, group: "go" as const, label: `${u.ext_id} ${u.title}`.trim(), hint: t("pal.uc", "Use case"), keywords: u.ext_id, href: `/admin/federal/use-cases/${u.id}` }));

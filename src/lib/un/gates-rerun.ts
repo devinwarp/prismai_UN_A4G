@@ -1,5 +1,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadChunks } from "./kb";
+import { rulesetForEntity } from "./entity-ruleset.ts";
+import { loadState } from "./country-actions";
+import { appCountryDeps } from "./country-app";
 import { effectiveFor, appendGovLog, factsOf, loadGovLog } from "./gates-store";
 import { affectedUseCases, appendGov, replayGov, verifyGov, type GovKind } from "./gates";
 import { headOf, storeTraceRows } from "./runs";
@@ -54,7 +57,8 @@ export async function commitGov(orgId: string, who: { id: string; email: string 
   const err = await appendGovLog(orgId, [entry]);
   if (err) return { ok: false, status: 500, error: err };
   const after = replayGov([...entries, entry]);
-  const ucs = (await loadUnUseCases(orgId)).map((u) => ({ ext_id: u.ext_id, facts: factsOf(u) }));
+  const loaded = await loadState(appCountryDeps(orgId)).catch(() => null);
+  const ucs = (await loadUnUseCases(orgId)).map((u) => ({ ext_id: u.ext_id, facts: factsOf(u), ruleset: loaded ? rulesetForEntity(loaded.state, u.entity) : undefined }));
   const affected = affectedUseCases(ucs, before, after, changedGate);
   const reruns = await rerunAffected(orgId, affected, who.id);
   if (reruns.length) await appendGovLog(orgId, [appendGov(entry, "rerun", actor, { because: entry.seq, runs: reruns }, new Date().toISOString())]);

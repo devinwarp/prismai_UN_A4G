@@ -3,7 +3,7 @@ import { bad, forbidden, notFound, requirePermission } from "@/lib/api-auth";
 import { approvalFields, resolveApprover } from "@/lib/un/approvers";
 import { approversForUseCase } from "@/lib/un/approvers-store";
 import { effectiveGates } from "@/lib/un/gates";
-import { factsOf, loadGov } from "@/lib/un/gates-store";
+import { factsOf, loadGov, rulesetOfEntity } from "@/lib/un/gates-store";
 import { commitGov } from "@/lib/un/gates-rerun";
 import { isUuid } from "@/lib/un/model";
 import { loadUseCase } from "@/lib/un/sijil-store";
@@ -27,7 +27,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const reason = text(b.reason, 500);
   if (!reason) return bad("A reason is required");
   const gov = await loadGov(who.org_id!);
-  const eff = effectiveGates({ ext: uc.ext_id, facts: factsOf(uc), gov });
+  const eff = effectiveGates({ ext: uc.ext_id, facts: factsOf(uc), ruleset: await rulesetOfEntity(who.org_id!, uc.entity), gov });
   if (b.action === "add") {
     const may = who.decide("gate.add");
     if (!may.ok) return forbidden(may.reason);
