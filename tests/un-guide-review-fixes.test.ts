@@ -21,3 +21,20 @@ test("a double submit is not reported as 'limit reached': a clash on (user, seq)
 test("the use log reads the newest 1000 rows of the week, ordered, so the daily cap and the chain check never see an arbitrary slice", () => {
   assert.match(read("src/lib/un/use-events-store.ts"), /\.gte\("at", [^)]*\)[^;]*\.order\("seq", \{ ascending: false \}\)\.limit\(1000\)/);
 });
+
+// Found in the live smoke test: "how did the last pilot go?" answered "No pilot run yet" because pilot_status needed a profile name the model cannot know.
+import { validate } from "../src/lib/un/guide.ts";
+const UC = "352a33d4-a9da-48b5-ab3e-fecd023209b5";
+
+test("pilot_status needs no profile (it then reports every profile); a bad profile is still refused; run tools still need one", () => {
+  assert.equal(validate("pilot_status", { use_case_id: UC }).ok, true);
+  assert.equal(validate("pilot_status", { use_case_id: UC, profile: "Licensing Front-Desk Officer" }).ok, true);
+  assert.equal(validate("pilot_status", { use_case_id: UC, profile: "<script>alert(1)</script>" }).ok, false);
+  assert.equal(validate("review_failures", { use_case_id: UC }).ok, false);
+  assert.equal(validate("start_pilot", { use_case_id: UC }).ok, false);
+});
+
+test("without a profile pilot_status lists the use case's profiles with a narrow read, never the whole job rows", () => {
+  const src = readFileSync("src/lib/un/guide-exec.ts", "utf8");
+  assert.match(src, /from\("un_sop_pilot_jobs"\)\.select\("profile, started_at"\)/);
+});
