@@ -15,12 +15,12 @@ import { loadUseCase } from "@/lib/un/sijil-store";
 import { chunksInStep, loadSop } from "@/lib/un/sop-kb";
 import { checkSopKbFor } from "@/lib/un/sop-kb-app";
 import {
-  approvedSopCases, bestSopRound, reevaluate, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
+  approvedSopCases, bestSopRound, reevaluate, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, settleEmptyBatch, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
   type RescoreNote, type SopPilotCase, type SopPilotJob, type TopUpNote,
 } from "@/lib/un/sop-pilot";
 import { casesAtApproval, mergeTopUp, planTopUp } from "@/lib/un/certify-topup";
 import { carriesGuidance } from "@/lib/un/guidance-carry";
-import { CALLS_PER_RUN, callsStillNeeded, checkBudget, limitsFromEnv, plannedRunCalls, raisedLimits } from "@/lib/un/sop-pilot-budget";
+import { CALLS_PER_RUN, callsCharged, callsStillNeeded, checkBudget, limitsFromEnv, plannedRunCalls, raisedLimits } from "@/lib/un/sop-pilot-budget";
 import { pilotOrder } from "@/lib/un/sop-pilot-order";
 import { batchSizeFor, STEP_BUDGET_MS, stepOutcome, withinBudget } from "@/lib/un/step-budget";
 import { shortList, shortTasks } from "@/lib/un/sop-pilot-short";
@@ -42,10 +42,10 @@ import { skillVersionOf } from "@/lib/un/skill-version-store";
 import { EmbedderLoadingError, ensureEmbedder, warmEmbedder } from "@/lib/un/vector";
 import { attemptLedger, failingTuning, failureDetail, finishTuneRound, tuningSkip, instructionsFor, mergeProposal, mustKeepPassing, retainedGuidance, splitTests, tuneBlocksPrompt } from "@/lib/un/sop-tuner";
 
-export const maxDuration = 90;
+export const maxDuration = 300;
 /** How long one step waits for the embedding model before it answers "busy" (a cold start loads or downloads it). Well inside maxDuration, so the rest of the step still fits. */
 const EMBEDDER_WAIT_MS = 25_000;
-/** One attempt at one test. A case that gets no answer is tried once more (runSopCase), so two attempts must fit inside maxDuration: 2 x 40 s = 80 s of the 90 s. */
+/** One attempt at one test. A case that gets no answer is tried once more (runSopCase), so two attempts must fit inside maxDuration: 2 x 40 s = 80 s of the 300 s, and a drive (60 s) plus one step (78 s) is 138 s, inside it too. */
 const CASE_TIMEOUT_MS = 40_000;
 type Ctx = { params: Promise<{ id: string }> };
 const conflict = (error: string) => NextResponse.json({ error }, { status: 409 });
@@ -166,6 +166,8 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
   const size = batchSizeFor(job.slowSteps);
   const batch = tunerStep ? [] : list.slice(round.results.length, round.results.length + size);
   const planned = tunerStep ? 1 : batch.length * CALLS_PER_RUN;
+  // nothing left to run and not a tuner step: end the run here instead of spinning on an empty batch
+  if (!tunerStep && batch.length === 0) return stop(settleEmptyBatch(job));
 
   // a batch retrieves by vectors, which is required. The embedding model loads slowly on a cold start (a hosted instance downloads it): wait a bounded time, and if it is
   // still loading say "busy" so the loop or the page asks again, instead of letting the first cold case fail the whole run. A model that cannot load stays an error.
@@ -278,7 +280,7 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
         next = job.mode === "tune" && job.split ? finishTuneRound(grown, suite.cases) : finishBatch(grown);
       }
     }
-    next = charged(next, usage, usage.total.calls || planned);
+    next = charged(next, usage, callsCharged(usage?.total?.calls, planned));
     // a finished top-up: the carried-over results and the new runs become the results of the whole set, so the report is built as for a full run
     if (next.mode === "certify" && next.status === "certified" && next.topupWork) {
       const r = next.reps ?? 1;

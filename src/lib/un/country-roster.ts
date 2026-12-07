@@ -122,6 +122,9 @@ export function planCountryPeople(o: TrancheInput): TranchePlan {
   return { people, blocked: null };
 }
 
+/** Does this login sit on the temporary domain the roster gave to this entity's people? A job-profile holder has no role row, so this is the only mark of the entity they were provisioned for. */
+export const emailInEntityDomain = (email: string | null | undefined, entity: string): boolean => new RegExp(`@${slugOf(entity)}\\.[a-z0-9]+\\.example$`, "i").test(email ?? "");
+
 /** A fictitious login: on the reserved .example domain, so it cannot belong to a real mailbox. */
 export const isTemporaryEmail = (email: string | null | undefined): boolean => /@[^@]+\.example$/i.test(email ?? "");
 

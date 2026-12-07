@@ -1,6 +1,8 @@
+import { isOffline } from "../supabase/offline-flag.ts";
 import { can, ROLES, type Assignment, type RoleId } from "./authz.ts";
 import type { MemberRow } from "./entity-admin.ts";
 import type { AssignmentRow } from "./role-admin.ts";
+import { emailInEntityDomain } from "./country-roster.ts";
 import type { Person } from "./roles-store";
 
 export const isSuperUser = (userId: string, role: string | null, designatedId = process.env.FEDERAL_SUPER_USER_ID?.trim()) =>
@@ -10,7 +12,7 @@ export const isSuperUser = (userId: string, role: string | null, designatedId = 
  * sees every feature the super user sees. Both pages only read; every route that writes still refuses a viewer. The people directory is NOT opened
  * this way: it holds real people's details, and the judge account is shared in public. */
 export const canCompareCountries = (userId: string, role: string | null, designatedId = process.env.FEDERAL_SUPER_USER_ID?.trim()) =>
-  isSuperUser(userId, role, designatedId) || role === "viewer";
+  isSuperUser(userId, role, designatedId) || role === "viewer" || (!designatedId && isOffline() && role === "admin");
 
 export function scopePeople<T extends { id: string; entity?: string }>(data: { people: Person[]; rows: AssignmentRow[]; useCases: T[]; federal: MemberRow[] }, userId: string, role: string | null) {
   const mine = data.rows.filter((row) => row.user_id === userId && !row.revoked_at);
@@ -30,7 +32,10 @@ export function scopePeople<T extends { id: string; entity?: string }>(data: { p
     const entityOf = new Map(data.useCases.map((u) => [u.id, u.entity]));
     const inMine = (row: AssignmentRow) => (row.scope_entity ? myEntities.includes(row.scope_entity) : !!row.use_case_id && myEntities.includes(entityOf.get(row.use_case_id) ?? ""));
     const reach = data.rows.filter(inMine);
-    const seeIds = new Set([userId, ...reach.map((row) => row.user_id)]);
+    // a provisioned job-profile holder has no role row (role: none): the entity's temporary email domain places them in it
+    const withRows = new Set(data.rows.map((row) => row.user_id));
+    const holders = data.people.filter((person) => !withRows.has(person.id) && myEntities.some((entity) => emailInEntityDomain(person.email, entity))).map((person) => person.id);
+    const seeIds = new Set([userId, ...reach.map((row) => row.user_id), ...holders]);
     const people = data.people.filter((person) => seeIds.has(person.id) && (person.id === userId || (person.legacy_role !== "admin" && person.legacy_role !== "platform")));
     const shown = new Set(people.map((person) => person.id));
     return {

@@ -38,18 +38,24 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
   const toggleShare = async (c: ManagedCountry) => {
     setShareErr(null);
     const allowed = !sharing[c.id];
-    const res = await fetch("/api/admin/un/library/sharing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country: c.id, allowed }) });
-    const d = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) { setShareErr(d.error ?? tr(lang, "gt.failed", "The request failed.")); return; }
-    setSharing({ ...sharing, [c.id]: allowed });
+    try {
+      const res = await fetch("/api/admin/un/library/sharing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country: c.id, allowed }) });
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) { setShareErr(d.error ?? tr(lang, "gt.failed", "The request failed.")); return; }
+      setSharing({ ...sharing, [c.id]: allowed });
+    } catch { setShareErr(tr(lang, "gt.failed", "The request failed.")); }
   };
 
   type PeopleOut = { ok?: boolean; blocked?: string; error?: string; created?: { name: string; email: string; job_title: string; label: string }[]; failed?: { label: string; error: string }[]; mail?: { sent: boolean; reason?: string; to?: string }; credentials?: { name: string; email: string; label: string; job_title: string; password?: string | null }[] };
   // Creates what the country still lacks: only positions nobody holds. The passwords go to the host's copy address; they are shown here only if that email did not go out.
   const makePeople = async (c: ManagedCountry) => {
     setMaking(c.id); setPeople(null);
-    const res = await fetch("/api/admin/un/country/people", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country: c.id }) });
-    const d = (await res.json().catch(() => ({}))) as PeopleOut;
+    let res: Response;
+    let d: PeopleOut;
+    try {
+      res = await fetch("/api/admin/un/country/people", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country: c.id }) });
+      d = (await res.json().catch(() => ({}))) as PeopleOut;
+    } catch { setMaking(null); setPeople({ country: c.id, text: tr(lang, "gt.failed", "The request failed."), list: [], tone: "warn" }); return; }
     setMaking(null);
     if (d.blocked || (!res.ok && d.error)) { setPeople({ country: c.id, text: d.blocked ?? d.error ?? "", list: [], tone: "warn" }); return; }
     const made = d.created ?? [];
@@ -64,8 +70,13 @@ export function CountryManage({ countries, active, rulesets, busy, call, error }
   const reissue = async (c: ManagedCountry) => {
     if (!window.confirm(tr(lang, "cn.pp.reissue.confirm", "This issues NEW temporary passwords to everyone in this country who is still on a temporary login. Their old temporary passwords stop working. Continue?"))) return;
     setMaking(c.id); setPeople(null);
-    const res = await fetch("/api/admin/un/country/people", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country: c.id, action: "reissue" }) });
-    const d = (await res.json().catch(() => ({}))) as { error?: string; note?: string; reissued?: { name: string; email: string; label: string; job_title: string; password?: string | null }[]; failed?: { label: string; error: string }[] };
+    type Reissued = { error?: string; note?: string; reissued?: { name: string; email: string; label: string; job_title: string; password?: string | null }[]; failed?: { label: string; error: string }[] };
+    let res: Response;
+    let d: Reissued;
+    try {
+      res = await fetch("/api/admin/un/country/people", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country: c.id, action: "reissue" }) });
+      d = (await res.json().catch(() => ({}))) as Reissued;
+    } catch { setMaking(null); setPeople({ country: c.id, text: tr(lang, "gt.failed", "The request failed."), list: [], tone: "warn" }); return; }
     setMaking(null);
     if (!res.ok) { setPeople({ country: c.id, text: d.error ?? tr(lang, "gt.failed", "The request failed."), list: [], tone: "warn" }); return; }
     const rows = (d.reissued ?? []).map((p) => ({ label: p.label, name: p.name, job_title: p.job_title, email: p.email, password: p.password ?? null }));

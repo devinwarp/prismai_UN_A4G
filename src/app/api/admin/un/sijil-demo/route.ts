@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { bad, caller, requirePermission } from "@/lib/api-auth";
 import { agentLlmEndpoint } from "@/lib/un/agent-llm";
-import { DEMO_MODEL, runScreenDemo } from "@/lib/un/sijil-screen-demo";
+import { DEMO_MODEL, runScreenDemo, ScreenDemoOutage } from "@/lib/un/sijil-screen-demo";
 import { loadUnUseCases } from "@/lib/un/store";
 
 /** A demonstration pilot makes real model calls through the node; allow a long hosted request. */
@@ -27,6 +27,6 @@ export async function POST() {
     const demo = await runScreenDemo();
     return NextResponse.json({ ok: true, ...demo });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message.slice(0, 300) : "the demonstration failed" }, { status: 500 });
+    return NextResponse.json({ error: e instanceof Error ? e.message.slice(0, 300) : "the demonstration failed" }, { status: e instanceof ScreenDemoOutage ? 503 : 500 });
   }
 }

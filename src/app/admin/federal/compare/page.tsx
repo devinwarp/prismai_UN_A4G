@@ -79,7 +79,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
 
 
   return (
-    <ToolWorkspace country={country} orgName={org?.name} viewer={false}
+    <ToolWorkspace country={country} orgName={org?.name} viewer={profile.role === "viewer"}
       title={<T k="compare.title" en="Business processes under one policy" />}
       description={<><T k="ub.cmp.n1" en="The rule sets are " /><strong><T k="ub.cmp.nb" en="simplified demo encodings, not legal advice" /></strong><T k="ub.cmp.n2" en=". They map a few ingested provisions onto Prism's gate vocabulary." /></>}>
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(17rem,0.85fr)_minmax(0,2.15fr)] desk:min-h-0 desk:flex-1 short:gap-3">

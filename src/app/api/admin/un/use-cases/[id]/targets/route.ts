@@ -10,6 +10,9 @@ import { appendTargetLog, loadGoalsResolved, loadTargetLog } from "@/lib/un/targ
 import { draftTargetsFor } from "@/lib/un/targets-agent";
 import { appendTargets, coverage, describeTargetStoreError, planTargets, replayTargets, verifyTargets, type TargetAction } from "@/lib/un/targets";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 type Ctx = { params: Promise<{ id: string }> };
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const unreadable = (e: unknown) => NextResponse.json({ error: e instanceof Error ? e.message : "The target log could not be read" }, { status: 503 });
@@ -19,7 +22,7 @@ const unreadable = (e: unknown) => NextResponse.json({ error: e instanceof Error
 export async function GET(_request: Request, { params }: Ctx) {
   const { id } = await params;
   if (!isUuid(id)) return notFound();
-  const who = await requirePermission("view");
+  const who = await requirePermission("view", { useCaseId: id });
   if (who instanceof NextResponse) return who;
   const uc = await loadUseCase(who.org_id!, id);
   if (!uc) return notFound();

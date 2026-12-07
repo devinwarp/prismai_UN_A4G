@@ -7,6 +7,9 @@ import { scopeOf } from "@/lib/un/country-actions";
 import { translateQuery } from "@/lib/un/query-translate";
 import { embedQuery, hybridSearch, loadVectors } from "@/lib/un/vector";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 /** GET /api/admin/un/kb?q=…&k=5 → { vector: "on"|"off", hits }: chunk id, source, url, sha256, quote.
  * Mixed: best UAE/Dubai chunks beside the best global ones. Hybrid (BM25 + vector,
  * reciprocal rank fusion) when kb/vectors.json exists and the query embedder loads;

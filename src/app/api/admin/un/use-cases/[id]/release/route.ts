@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, { params }: Ctx) {
   const { id } = await params;
   if (!isUuid(id)) return notFound();
-  const who = await requirePermission("view");
+  const who = await requirePermission("view", { useCaseId: id });
   if (who instanceof NextResponse) return who;
   if (!(await loadUseCase(who.org_id!, id))) return notFound();
   const r = await loadRelease(who.org_id!, id);

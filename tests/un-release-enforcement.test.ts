@@ -55,9 +55,9 @@ test("signing the approval, and going into production, both read the release gat
   assert.match(deploy, /Going into production needs a met pilot/);
 });
 
-test("the release route is read-only and open to any signed-in role, like the other readers", () => {
+test("the release route is read-only and open to any signed-in role that may read the use case, like the other readers", () => {
   const r = src("src/app/api/admin/un/use-cases/[id]/release/route.ts");
-  assert.match(r, /requirePermission\("view"\)/);
+  assert.match(r, /requirePermission\("view", \{ useCaseId: id \}\)/);
   assert.doesNotMatch(r, /export async function (POST|PATCH|PUT|DELETE)/);
 });
 

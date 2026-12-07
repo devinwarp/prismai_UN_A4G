@@ -62,7 +62,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
       // the minimum number of tests per task the verdict parameters ask for (the approved ones, else the proposal, else the default), and the tasks that fall short of it
       const minTests = (pstate.approved ?? pstate.pending)?.params.min_tests_per_task ?? DEFAULT_PARAMS.min_tests_per_task;
       const gen = replayGen(glog, state.blueprints);
-      const thin = thinTasks(state.blueprints, gen.proposals, minTests, current.tasks.map((t) => t.id));
+      const thin = thinTasks(state.blueprints, gen.proposals, minTests, current.tasks.map((t) => t.id), need.sop?.hash);
       body = (
         <>
           {need.sop && <ToolListNotice useCaseId={id} profile={current.name} markdown={need.sop.skill?.markdown} />}

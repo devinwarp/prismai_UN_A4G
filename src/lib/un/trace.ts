@@ -4,7 +4,7 @@ import { ROLES } from "./agents.ts";
 import type { Verdict } from "./model.ts";
 import { GATES, type RoleId } from "./policy.ts";
 import type { GateDef } from "./governance.ts";
-import { UAE_FEDERAL } from "./rulesets.ts";
+import { RULESETS, UAE_FEDERAL } from "./rulesets.ts";
 import { reconcile, type AgentMessage, type CaseState, type Rejection } from "./protocol.ts";
 
 // Append-only, hash-chained reasoning trace. Records hold a concise, citable
@@ -174,7 +174,9 @@ export function replayVerdicts(log: TraceRecord[], initial: CaseState, hasChunk:
     // Acceptance (incl. fix evidence references) is recorded in the chain; replay re-derives verdicts from accepted messages.
     // Added and waived gates are re-derived from the record, so the replay judges under the gates the run used.
     const eg = verdictRow?.effective_gates;
-    const gateInputs = eg ? { useCaseGates: eg.filter((g) => !UAE_FEDERAL.gates.includes(g.id)).map((g) => g.id), waived: eg.filter((g) => g.waived_by).map((g) => g.id) } : {};
+    // the gates the rule set already requires are not "added by the use case": the rule set is the one the record names (a country re-run), else the federal one
+    const shipped = (RULESETS.find((x) => x.id === verdictRow?.ruleset) ?? UAE_FEDERAL).gates;
+    const gateInputs = eg ? { useCaseGates: eg.filter((g) => !shipped.includes(g.id)).map((g) => g.id), waived: eg.filter((g) => g.waived_by).map((g) => g.id) } : {};
     const r = reconcile({ ...state, ...gateInputs, hitlBreaches: breaches ?? [] }, accepted, hasChunk, () => true);
     state = r.state;
     const recorded = rows.find((x) => x.disposition === "verdict")?.proposal;

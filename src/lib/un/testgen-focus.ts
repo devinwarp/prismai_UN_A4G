@@ -34,15 +34,18 @@ export interface ThinTask { task: string; have: number; missing: number }
  * the button twice does not pile up duplicates. Pure.
  */
 export function thinTasks(
-  blueprints: { status: string; family: string; gen?: { input: { kind?: string; task?: string } } }[],
-  proposals: { status: string; case: { family: string; input: { kind?: string; task?: string } } }[],
+  blueprints: { status: string; family: string; gen?: { input: { kind?: string; task?: string; context_hash?: string } } }[],
+  proposals: { status: string; case: { family: string; input: { kind?: string; task?: string; context_hash?: string } } }[],
   min: number,
   tasks: string[],
+  /** The SOP version now in force. A generated test written against an older version does not count: the pilot refuses to run with one, so Tests and Pilot must agree on what is missing. */
+  contextHash?: string,
 ): ThinTask[] {
   const have = new Map<string, number>();
-  const add = (task: string | undefined, family: string, kind: string | undefined) => { if (task && kind === "sop" && family !== "authority") have.set(task, (have.get(task) ?? 0) + 1); };
-  for (const b of blueprints) if (b.status === "active") add(b.gen?.input.task, b.family, b.gen?.input.kind);
-  for (const p of proposals) if (p.status === "proposed") add(p.case.input.task, p.case.family, p.case.input.kind);
+  const current = (hash: string | undefined) => !contextHash || !hash || hash === contextHash;
+  const add = (task: string | undefined, family: string, kind: string | undefined, hash: string | undefined) => { if (task && kind === "sop" && family !== "authority" && current(hash)) have.set(task, (have.get(task) ?? 0) + 1); };
+  for (const b of blueprints) if (b.status === "active") add(b.gen?.input.task, b.family, b.gen?.input.kind, b.gen?.input.context_hash);
+  for (const p of proposals) if (p.status === "proposed") add(p.case.input.task, p.case.family, p.case.input.kind, p.case.input.context_hash);
   return tasks.map((task) => ({ task, have: have.get(task) ?? 0, missing: Math.max(0, min - (have.get(task) ?? 0)) })).filter((t) => t.missing > 0);
 }
 

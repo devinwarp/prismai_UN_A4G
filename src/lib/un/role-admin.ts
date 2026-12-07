@@ -76,6 +76,21 @@ export function entityAdminMay(a: GrantAction, entity: string, o: { rows: Assign
   return null;
 }
 
+/** May an entity admin replace this person's temporary login? Only a person who belongs to that entity and holds nothing beyond what an entity admin may give:
+ * no administrator or platform account, no role that approves or administers, and no live role outside the entity. Without an assignment in the entity there is
+ * nothing but the entity's temporary email domain to show the person is the entity's, and without that the super user does it. Returns an error, or null. */
+export function entityMayReplace(person: { id: string; legacy_role: string | null; /** the login is on the temporary domain this entity's people were given */ inEntityDomain?: boolean }, entity: string, o: { rows: AssignmentRow[]; useCases: { id: string; entity: string }[] }): string | null {
+  const outside = "That person is outside your entity";
+  const legacy = person.legacy_role;
+  if (legacy && !["viewer", "employee", ...ENTITY_GRANTABLE].includes(legacy)) return outside;
+  const live = o.rows.filter((r) => r.user_id === person.id && !r.revoked_at);
+  const entityOf = (r: AssignmentRow) => r.scope_entity ?? (r.use_case_id ? o.useCases.find((u) => u.id === r.use_case_id)?.entity ?? null : null);
+  // a job-profile holder has no role row yet: the entity's own temporary domain then shows whose person they are
+  if (!live.length) return person.inEntityDomain ? null : outside;
+  for (const r of live) if (entityOf(r) !== entity || !(ENTITY_GRANTABLE as readonly string[]).includes(r.role)) return outside;
+  return null;
+}
+
 /** Decide a grant or a revoke against the assignments that exist. `knownUsers` and `knownUseCases` are the ids the
  * organisation has; `by` is the person making the change. */
 export function planGrant(a: GrantAction, o: { rows: AssignmentRow[]; knownUsers: string[]; knownUseCases: string[]; knownEntities?: string[]; knownCountries?: string[]; by: string }): GrantPlan {

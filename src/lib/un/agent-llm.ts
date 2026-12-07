@@ -1,4 +1,4 @@
-import { parseBaseUrl, SijilLiveError } from "./sijil-live.ts";
+import { parseBaseUrl } from "./sijil-live.ts";
 
 /** Where the agent's model calls go when pre-inference screening is on:
  * the Sijil node's OpenAI-compatible /v1 base URL (it proxies to the

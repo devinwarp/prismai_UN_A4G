@@ -4,6 +4,9 @@ import { appKbStore } from "@/lib/un/kb-store-app";
 import { decide, editBank, fixMiss, propose, runBank, runTasks, skillFromTuner } from "@/lib/un/tuning-service";
 import type { Target } from "@/lib/un/tuning-versions";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 /** POST { op, ... } → one action of the tuning screen. Every op changes stored state (a run, a proposal,
  * a decision, a bank edit), so the whole route is behind requireAdmin: viewers (judges) are read-only.
  *   run_questions                       run the whole bank under the version in use

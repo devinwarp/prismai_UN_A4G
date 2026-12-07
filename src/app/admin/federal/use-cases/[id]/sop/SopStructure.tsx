@@ -128,7 +128,7 @@ export default function SopStructure({ ucId, canEdit, frozen, attached }: { ucId
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <div>
               <h3 className="text-base font-medium">The SOP as written</h3>
-              <div tabIndex={0} aria-label="The SOP as written" className="mt-2 max-h-[70vh] overflow-auto rounded-lg border border-line bg-paper p-3 text-sm leading-relaxed whitespace-pre-wrap break-words" dir="auto">{pending.source}</div>
+              <div aria-label="The SOP as written" className="mt-2 max-h-[70vh] overflow-auto rounded-lg border border-line bg-paper p-3 text-sm leading-relaxed whitespace-pre-wrap break-words" dir="auto">{pending.source}</div>
             </div>
             <div>
               <h3 className="text-base font-medium">The structure</h3>
@@ -197,7 +197,7 @@ export default function SopStructure({ ucId, canEdit, frozen, attached }: { ucId
             {checks.coverage.uncovered.length > 0 && (
               <div className="max-w-[72ch] rounded-lg border border-line bg-paper px-3 py-2 text-sm">
                 <p className="font-medium">! {checks.coverage.uncovered.length} statement(s) of the SOP are not in this structure</p>
-                <ul className="mt-1 max-h-48 list-disc overflow-auto ps-5 text-ink-soft" tabIndex={0} aria-label="Statements left out">{checks.coverage.uncovered.map((s, i) => <li key={i} dir="auto">{s}</li>)}</ul>
+                <ul className="mt-1 max-h-48 list-disc overflow-auto ps-5 text-ink-soft" aria-label="Statements left out">{checks.coverage.uncovered.map((s, i) => <li key={i} dir="auto">{s}</li>)}</ul>
                 <label className="mt-2 block font-medium">Why they can be left out<textarea className={`${field} mt-1 h-16`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Or add them to a task, rule or exception above, then save and check again." /></label>
               </div>
             )}

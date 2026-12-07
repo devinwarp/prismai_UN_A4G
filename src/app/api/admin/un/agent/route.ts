@@ -19,6 +19,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const who = await requirePermission("view");
   if (who instanceof NextResponse) return who;
+  if (who.role === "viewer") return forbidden("Read-only judge account: this action is disabled.");
   const b = (await request.json().catch(() => ({}))) as { enabled?: unknown; daily_cap?: unknown; user?: unknown };
   const user = typeof b.user === "string" && b.user ? b.user : who.id;
   if (user !== who.id && !who.decide("users.manage").ok) return forbidden("You can change only your own agent");

@@ -8,6 +8,9 @@ import { loadKnownEntities, registerEntity, saveEntity } from "@/lib/un/entity-s
 import { draftTargetsForAll } from "@/lib/un/targets-agent";
 import { loadUnUseCases } from "@/lib/un/store";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 /** POST { action: "add", name, country, sector?, goals } | { action: "set_goals", name, goals } | { action: "set_hidden", name, hidden }. Admin only.
  * Hiding is reversible: a hidden entity's use cases leave the dashboard counts and the lists, nothing is deleted. Every change is also written
  * to the hash-chained country log, which records who changed what and when. */

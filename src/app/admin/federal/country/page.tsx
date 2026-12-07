@@ -10,6 +10,7 @@ import { federalCountryOf } from "@/lib/un/federal-country";
 import { judgeHome } from "@/lib/un/judge-home";
 import { appCountryDeps } from "@/lib/un/country-app";
 import { RULESETS } from "@/lib/un/rulesets";
+import { AI_DISCLOSURE_GATE } from "@/lib/un/ai-disclosure";
 import { allCountries, countryIn, diffProfiles, diffRuns, diffSops, entityCountryOf, rulesetOf, sourceCounts, type CompanyRec, type Country, type PolicyRec, type RunResult } from "@/lib/un/country";
 import ToolWorkspace from "../_components/ToolWorkspace";
 import WorkspaceSections from "../_components/WorkspaceSections";
@@ -65,8 +66,13 @@ export default async function CountryPage({ searchParams }: { searchParams: Prom
   const comparableRuns = runs.filter(({ run }) => canCompareCountries || run.country === country.id);
   const byKey = new Map(comparableRuns.map((r) => [r.run.key, r.run]));
   const lastCompany = Object.values(state.companies).at(-1);
-  const defA = runs.find(({ run }) => run.country === country.id)?.run.key;
-  const defB = !canCompareCountries || country.id !== "UAE" ? undefined : lastCompany ? `${lastCompany.id}:${lastCompany.country}` : "marsa:SG";
+  const lastInCountry = Object.values(state.companies).filter((c) => c.country === country.id).at(-1);
+  const defA = runs.find(({ run }) => run.country === country.id && run.company === "marsa")?.run.key ?? runs.find(({ run }) => run.country === country.id)?.run.key;
+  const defB = lastInCountry && `${lastInCountry.id}:${lastInCountry.country}` !== defA
+    ? `${lastInCountry.id}:${lastInCountry.country}`
+    : !canCompareCountries ? undefined
+    : country.id === "UAE" ? (lastCompany ? `${lastCompany.id}:${lastCompany.country}` : "marsa:SG")
+    : "marsa:UAE";
   const A = byKey.get(sp.a ?? defA ?? ""), B = byKey.get(sp.b ?? defB ?? "");
   const diff = A && B ? diffRuns(A, B) : null;
   const cA = A ? await companyView(d, state, A.company) : null, cB = B ? await companyView(d, state, B.company) : null;
@@ -143,7 +149,7 @@ export default async function CountryPage({ searchParams }: { searchParams: Prom
                         <p className="mt-2 text-sm"><TX k="cn.ready" en="Index ready: {n} chunks from {s} sources, vectors {v}" v={{ n: info.chunks, s: info.sources, v: info.vectors ? <><Ltr>{info.vectors.have}/{info.vectors.of}</Ltr>{info.vectors.built ? <>, <T k="ub.cn.vbuilt" en="built" /> <Ltr>{info.vectors.built}</Ltr></> : null}</> : <T k="ub.none" en="none" /> }} /></p>
                         <p className="mt-1 text-xs text-ink-soft"><TX k="ub.cn.bm25" en="BM25: {d} docs, {t} terms (in memory, {ms} ms to build here)" v={{ d: info.bm25.docs, t: info.bm25.terms, ms: info.bm25.ms }} />{state.policies[c.id] ? <> · <TX k="ub.cn.live" en="built live in {ms} ms" v={{ ms: state.policies[c.id].total_ms }} /></> : c.built === "precomputed" ? <> · <T k="ub.cn.pre" en="precomputed" /></> : ""}</p>
                         <p className="mt-1 text-xs text-ink-soft" dir="ltr">{Object.entries(info.byJurisdiction).map(([j, n]) => `${j} ${n}`).join(" · ")}</p>
-                        <p className="mt-2 text-xs text-ink-soft"><T k="ub.cn.gates" en="Gates:" /> <GateList ids={rulesetOf(c).gates} /></p>
+                        <p className="mt-2 text-xs text-ink-soft"><T k="ub.cn.gates" en="Gates:" /> <GateList ids={[...new Set([...rulesetOf(c).gates, AI_DISCLOSURE_GATE])]} /></p>
                       </>
                     ) : <p className="mt-2 text-sm text-ink-soft"><T k="cn.noindex" en="No index yet: add this country's policy first." /></p>}
                   </div>

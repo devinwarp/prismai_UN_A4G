@@ -457,7 +457,7 @@ export async function POST(request: Request, { params }: Ctx) {
     const pstate = replayParams(await loadParamLog(who.org_id!, id, profile));
     const minTests = (pstate.approved ?? pstate.pending)?.params.min_tests_per_task ?? DEFAULT_PARAMS.min_tests_per_task;
     const taskIds = sop.profile.tasks.map((t) => t.id);
-    const short = thinTasks(tstate.blueprints, [], minTests, taskIds);
+    const short = thinTasks(tstate.blueprints, [], minTests, taskIds, need.sop?.hash);
     if (!short.length) return NextResponse.json({ ok: true, added: [], skipped: [], still_short: [], note: "No task is short of tests." });
     // what already passed: the latest run of this job profile that has results, and only a test whose every run passed
     const jobs = await listSopPilots({ orgId: who.org_id!, useCaseId: id, profile }, 4).catch(() => []);
@@ -496,7 +496,7 @@ export async function POST(request: Request, { params }: Ctx) {
         added.push({ task: v.task, title: v.title, from: v.fromTitle, changed: v.changed });
       }
     }
-    return NextResponse.json({ ok: true, added, skipped, still_short: thinTasks(st.blueprints, [], minTests, taskIds), needs_reapproval: added.length > 0 });
+    return NextResponse.json({ ok: true, added, skipped, still_short: thinTasks(st.blueprints, [], minTests, taskIds, need.sop?.hash), needs_reapproval: added.length > 0 });
   }
 
   if (act === "write") {

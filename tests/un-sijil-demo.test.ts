@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEMO_NOTE, DEMO_VERSIONS, demoBlueprintIds, DEMO_MODEL } from "../src/lib/un/sijil-screen-demo.ts";
+import { DEMO_NOTE, DEMO_VERSIONS, demoBlueprintIds } from "../src/lib/un/sijil-screen-demo.ts";
 import { NOTICE_SYSTEM } from "../src/lib/un/notice-draft.ts";
 import { SYSTEM } from "../src/lib/un/react-llm.ts";
 import { deriveTests } from "../src/lib/un/test-derive.ts";

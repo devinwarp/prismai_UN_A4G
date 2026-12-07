@@ -1,6 +1,7 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { ensureProfile } from "@/lib/auth";
+import { safeNext } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
@@ -22,10 +23,7 @@ export async function GET(request: Request) {
       } = await supabase.auth.getUser();
       if (user) {
         await ensureProfile(user);
-        const dest =
-          next ??
-          "/admin/federal";
-        return NextResponse.redirect(new URL(dest, url.origin));
+        return NextResponse.redirect(new URL(safeNext(next), url.origin));
       }
     }
   }
