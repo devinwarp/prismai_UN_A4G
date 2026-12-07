@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
+import { useEffect } from "react";
 import { DIR, tr } from "@/lib/un/i18n/dict";
+import { setPaletteJourney } from "@/lib/un/palette-state";
 import { STAGE_IDS, type Journey, type StageId } from "@/lib/un/journey";
 import { COLOR, GLYPH, SEGMENT, STAGE_EN, STATE_EN, stageHref, useStoredLang } from "../../_components/JourneyBar";
 
@@ -10,6 +12,8 @@ import { COLOR, GLYPH, SEGMENT, STAGE_EN, STATE_EN, stageHref, useStoredLang } f
  * bar stays on the pages that still use it. */
 export default function StageStrip({ base, journey }: { base: string; journey: Journey }) {
   const lang = useStoredLang();
+  // the command palette (Ctrl/Command + K) reads this use case's journey from here, so it fetches nothing for it
+  useEffect(() => { setPaletteJourney({ base, journey }); return () => setPaletteJourney(null); }, [base, journey]);
   const seg = useSelectedLayoutSegment();
   const q = useSearchParams().get("stage");
   const sel: StageId = (STAGE_IDS as readonly string[]).includes(q ?? "") ? (q as StageId) : SEGMENT[seg ?? ""] ?? "verdict";

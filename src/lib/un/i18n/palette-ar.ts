@@ -1,0 +1,20 @@
+/** Arabic drafts for the command palette (Ctrl or Command + K). */
+export const PALETTE_AR: Record<string, string> = {
+  "pal.btn": "بحث",
+  "pal.open": "بحث وانتقال سريع (Ctrl أو Command مع K)",
+  "pal.label": "لوحة الأوامر",
+  "pal.placeholder": "انتقل إلى صفحة أو حالة استخدام أو مرحلة…",
+  "pal.group.go": "انتقال إلى",
+  "pal.group.do": "المطلوب الآن",
+  "pal.group.ask": "اسأل",
+  "pal.none": "لا توجد نتائج مطابقة",
+  "pal.ask.soon": "مرشد Prism قادم قريبًا. افتح الطلبات الخارجية",
+  "pal.hint": "↑ ↓ للتنقل، Enter للفتح، Esc للإغلاق",
+  "pal.do.open": "افتح {stage}",
+  "pal.do.stopped": "افتح سبب توقف {stage}",
+  "pal.uc": "حالة استخدام",
+  "pal.loading": "جارٍ تحميل حالات الاستخدام…",
+  "pal.error": "تعذّر تحميل حالات الاستخدام",
+  "pal.close": "إغلاق",
+  "pal.count": "{n} نتيجة",
+};
