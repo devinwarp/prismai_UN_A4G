@@ -36,16 +36,18 @@ type JourneyUseCase = Pick<UnUseCaseState, "id" | "ext_id" | "verdict" | "verdic
 /** Journeys and attached SOP IDs for the given use cases, using the same bulk reads. */
 export async function loadJourneyDetails(orgId: string, ucs: JourneyUseCase[]): Promise<{ journeys: Map<string, Journey>; attachedSopIds: Map<string, string>; automation: Map<string, Automation> }> {
   const db = createAdminClient();
+  // only the use cases asked about: every read below used to take the whole organization's rows for each page of a use case (several MB, thousands of times a day)
+  const ids = ucs.map((u) => u.id);
   const [sops, profiles, evals, tuning, watch, testLog, paramLog, pilots, contractLog] = await Promise.all([
-    db.from("un_use_case_sops").select("*").eq("org_id", orgId),
-    db.from("un_job_profiles").select("*").eq("org_id", orgId).eq("automate", true),
-    db.from("un_eval_runs").select("use_case_id, summary, created_at").eq("org_id", orgId).order("created_at", { ascending: false }),
-    db.from("un_tuning_log").select("*").eq("org_id", orgId),
-    db.from("un_watchdog_log").select("*").eq("org_id", orgId),
-    db.from("un_test_set_log").select("*").eq("org_id", orgId),
-    db.from("un_verdict_param_log").select("*").eq("org_id", orgId),
-    db.from("un_lifecycle_pilot_reports").select("use_case_id, profile, at, report, basis").eq("org_id", orgId),
-    db.from("un_output_contract_log").select("*").eq("org_id", orgId),
+    db.from("un_use_case_sops").select("*").eq("org_id", orgId).in("use_case_id", ids),
+    db.from("un_job_profiles").select("*").eq("org_id", orgId).eq("automate", true).in("use_case_id", ids),
+    db.from("un_eval_runs").select("use_case_id, summary, created_at").eq("org_id", orgId).in("use_case_id", ids).order("created_at", { ascending: false }),
+    db.from("un_tuning_log").select("*").eq("org_id", orgId).in("use_case_id", ids),
+    db.from("un_watchdog_log").select("*").eq("org_id", orgId).in("use_case_id", ids),
+    db.from("un_test_set_log").select("*").eq("org_id", orgId).in("use_case_id", ids),
+    db.from("un_verdict_param_log").select("*").eq("org_id", orgId).in("use_case_id", ids),
+    db.from("un_lifecycle_pilot_reports").select("use_case_id, profile, at, report, basis").eq("org_id", orgId).in("use_case_id", ids),
+    db.from("un_output_contract_log").select("*").eq("org_id", orgId).in("use_case_id", ids),
   ]);
   const sopOf = new Map((sops.data ?? []).map((r: Row) => [String(r.use_case_id), String(r.sop_id)]));
   const ticks = group(profiles.data as Row[] | null), runs = group(evals.data as Row[] | null), tl = group(tuning.data as Row[] | null), wl = group(watch.data as Row[] | null);
