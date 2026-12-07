@@ -313,3 +313,5 @@ New files: `src/lib/un/entity-ruleset.ts` (`rulesetForEntity(state, entity)`, pu
 - `src/lib/un/evidence-store.ts`, `src/lib/un/journey-gates.ts` (new `ruleset` argument), `src/lib/un/journey-store.ts` (reads the country state once for the whole list), `src/lib/un/gates-rerun.ts`.
 - `src/lib/un/gates.ts`: `affectedUseCases` accepts an optional `ruleset` per use case.
 - `src/app/admin/federal/page.tsx` (gates-added count), `src/app/admin/federal/use-cases/[id]/page.tsx`, `.../tuning/page.tsx`, `src/app/api/admin/un/use-cases/[id]/gates/route.ts`, `.../tuning/approve/route.ts`.
+
+- PR fix/verdict-ruleset: `evidence/route.ts`, `runs/[id]/adhoc/route.ts` and `gates-rerun.ts` pass `ruleset: verdictRuleset(effective)` to the verdict engine (UAE: nothing, as before; other countries: their rule set). Without it a Singapore verdict was judged against the UAE gates. Helper in `entity-ruleset.ts`.

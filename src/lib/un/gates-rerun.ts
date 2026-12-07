@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadChunks } from "./kb";
-import { rulesetForEntity } from "./entity-ruleset.ts";
+import { rulesetForEntity, verdictRuleset } from "./entity-ruleset.ts";
 import { loadState } from "./country-actions";
 import { appCountryDeps } from "./country-app";
 import { effectiveFor, appendGovLog, factsOf, loadGovLog } from "./gates-store";
@@ -33,7 +33,7 @@ export async function rerunAffected(orgId: string, exts: string[], actor: string
     const effective = await effectiveFor(orgId, uc);
     const env = {
       hitl: { config: hitl, entity: uc.entity, facts: { client_facing: uc.client_facing, affects_rights: uc.affects_rights, irreversible: uc.irreversible } },
-      effective, now: () => new Date().toISOString(), chunks: loadChunks(),
+      effective, ruleset: verdictRuleset(effective), now: () => new Date().toISOString(), chunks: loadChunks(),
     };
     let state = startRun(sc, `${sc.id}-${id.slice(0, 8)}`);
     for (let i = 0; i < steps; i++) state = await nextStep(sc, state, env);

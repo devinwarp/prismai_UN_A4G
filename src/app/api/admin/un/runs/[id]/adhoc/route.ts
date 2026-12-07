@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { verdictRuleset } from "@/lib/un/entity-ruleset";
 import { CHAT_MODEL, chatCompletion } from "@/lib/llm";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { bad, requireAdmin } from "@/lib/api-auth";
@@ -42,11 +43,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const hitl = uc
     ? { config: await loadHitlConfig(), entity: uc.entity, facts: { client_facing: uc.client_facing, affects_rights: uc.affects_rights, irreversible: uc.irreversible } }
     : undefined;
+  const effective = uc ? await effectiveFor(who.org_id!, uc) : undefined;
   let next;
   try {
     next = await adhocStep(sc, row.state, b, {
       hitl,
-      effective: uc ? await effectiveFor(who.org_id!, uc) : undefined,
+      effective,
+      ruleset: effective ? verdictRuleset(effective) : undefined,
       now: () => new Date().toISOString(),
       chunks: loadChunks(),
       model: useLlm ? CHAT_MODEL : undefined,

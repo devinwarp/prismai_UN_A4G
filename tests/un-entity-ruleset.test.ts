@@ -68,3 +68,17 @@ test("every effectiveGates call passes a ruleset (or is on the allow-list)", () 
   }
   assert.deepEqual(bad, [], "effectiveGates() without a ruleset falls back to the UAE set: pass rulesetForEntity()/rulesetOfEntity()");
 });
+
+test("verdict engine: a UAE use case gets no rule set (today's behaviour), a Singapore one gets its own, and every env builder passes it", async () => {
+  const { effectiveGates } = await import("../src/lib/un/gates.ts");
+  const { verdictRuleset } = await import("../src/lib/un/entity-ruleset.ts");
+  const { RULESETS, UAE_FEDERAL } = await import("../src/lib/un/rulesets.ts");
+  const facts = { client_facing: true, affects_rights: false, irreversible: false };
+  assert.equal(verdictRuleset(effectiveGates({ ext: "X", facts, ruleset: UAE_FEDERAL })), undefined);
+  const sg = RULESETS.find((r) => r.id !== UAE_FEDERAL.id)!;
+  const e = effectiveGates({ ext: "X", facts, ruleset: sg });
+  assert.equal(verdictRuleset(e)?.id, sg.id);
+  for (const f of ["src/app/api/admin/un/use-cases/[id]/evidence/route.ts", "src/lib/un/gates-rerun.ts", "src/app/api/admin/un/runs/[id]/adhoc/route.ts"]) {
+    assert.match(readFileSync(f, "utf8"), /verdictRuleset\(/, f);
+  }
+});
