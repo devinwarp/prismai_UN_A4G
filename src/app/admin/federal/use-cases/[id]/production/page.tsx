@@ -20,6 +20,8 @@ import { card } from "../../../_components/ui";
 import { loadLedger } from "@/lib/un/cost-ledger-store";
 import { loadReleaseCached } from "@/lib/un/release-cached";
 import { CostPanel } from "../CostPanel";
+import { UsabilityPanel } from "../UsabilityPanel";
+import { prismUseOn } from "@/lib/un/use-flag";
 import { ReleasePanel } from "../ReleasePanel";
 import { ProductionControls, ReinstateForm } from "./ProductionControls";
 import { SopDeployButton } from "./SopDeployButton";
@@ -87,8 +89,9 @@ function Entry({ e }: { e: WatchEntry }) {
   );
 }
 
-export default async function ProductionPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProductionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ synthetic?: string }> }) {
   const { id } = await params;
+  const { synthetic } = await searchParams;
   const { user, profile } = await getUserAndProfile();
   if (!user) redirect(`/login?next=/admin/federal/use-cases/${id}/production`);
   if (!profile?.org_id) redirect("/login");
@@ -182,6 +185,7 @@ export default async function ProductionPage({ params }: { params: Promise<{ id:
               )}
               {mayOperate && (!sopDeployed || upgrading) && <SopDeployButton useCaseId={id} redeploy={upgrading} canDeploy={approved && release.ok} />}
             </section>
+            {prismUseOn() && sopDeployed && <UsabilityPanel orgId={profile.org_id} useCaseId={id} withSynthetic={synthetic === "1"} />}
             <CostPanel ledger={ledger} />
             </>
           ) : !hasSet ? (

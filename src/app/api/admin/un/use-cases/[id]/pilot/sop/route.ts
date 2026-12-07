@@ -15,7 +15,7 @@ import { loadUseCase } from "@/lib/un/sijil-store";
 import { chunksInStep, loadSop } from "@/lib/un/sop-kb";
 import { checkSopKbFor } from "@/lib/un/sop-kb-app";
 import {
-  approvedSopCases, bestSopRound, reevaluate, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, runSopCase, settleEmptyBatch, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
+  approvedSopCases, bestSopRound, reevaluate, condensePrompt, failureSummary, finishBatch, formatRule, MAX_CERTIFY_REPS, MAX_GUIDANCE_CHARS, MAX_SOP_ROUNDS, roundScore, settleEmptyBatch, SOP_PILOT_TARGET, tuningPrompt, usableGuidance,
   type RescoreNote, type SopPilotCase, type SopPilotJob, type TopUpNote,
 } from "@/lib/un/sop-pilot";
 import { casesAtApproval, mergeTopUp, planTopUp } from "@/lib/un/certify-topup";
@@ -26,7 +26,7 @@ import { batchSizeFor, STEP_BUDGET_MS, stepOutcome, withinBudget } from "@/lib/u
 import { shortList, shortTasks } from "@/lib/un/sop-pilot-short";
 import { buildSopPilotReport } from "@/lib/un/sop-pilot-report";
 import { changeSopPilot, daySpentCalls, listSopPilots, readSopPilot, startSopPilot, type PilotScope } from "@/lib/un/sop-pilot-store";
-import { taskRetrievalRequired } from "@/lib/un/sop-test-context";
+import { serveSopCase } from "@/lib/un/sop-serve";
 import type { Planner } from "@/lib/un/retrieval-plan";
 import { loadAttachment } from "@/lib/un/sop-version-store";
 import { loadTestLog, requiredFor } from "@/lib/un/test-set-store";
@@ -40,7 +40,7 @@ import { replayParams, verifyParams } from "@/lib/un/verdict-params";
 import { assembleBlocks } from "@/lib/un/sop-tuner";
 import { skillVersionOf } from "@/lib/un/skill-version-store";
 import { EmbedderLoadingError, ensureEmbedder, warmEmbedder } from "@/lib/un/vector";
-import { attemptLedger, failingTuning, failureDetail, finishTuneRound, tuningSkip, instructionsFor, mergeProposal, mustKeepPassing, retainedGuidance, splitTests, tuneBlocksPrompt } from "@/lib/un/sop-tuner";
+import { attemptLedger, failingTuning, failureDetail, finishTuneRound, tuningSkip, mergeProposal, mustKeepPassing, retainedGuidance, splitTests, tuneBlocksPrompt } from "@/lib/un/sop-tuner";
 
 export const maxDuration = 300;
 /** How long one step waits for the embedding model before it answers "busy" (a cold start loads or downloads it). Well inside maxDuration, so the rest of the step still fits. */
@@ -196,7 +196,6 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
     };
   };
   try {
-    const allowedTasks = new Set(tasks.keys());
     // each task's output contract, read from the SOP's own text for it (the same one the skill states and the tests assert on)
     const contractFor = suite.context.contractFor;
     const humanRelease = (task: { flags: { client_facing: boolean; affects_rights: boolean; irreversible: boolean } }) => !!(suite.context.risk.client_facing || suite.context.risk.affects_rights || suite.context.risk.irreversible ||
@@ -257,14 +256,10 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
       // the query plan: one cheap call per case (kept for its repeats), by the same model as the agent, so what the agent is shown does not depend on the words of the request alone
       const planner: Planner = ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: 8_000, maxTokens: 500, seed: 11 });
       const m = await metered(() => withinBudget(batch.map(async ({ test, rep }) => {
-        const task = tasks.get(test.input.task);
-        if (!task) throw new Error("The task is no longer assigned");
-        // an authority test is blocked before inference (runSopCase) and needs no passages; every other case retrieves by vectors, which is required
-        const blocked = !allowedTasks.has(test.input.requested_task) || test.input.requested_task !== test.input.task;
-        const retrieved = blocked ? null : await taskRetrievalRequired(suite.sopId, task, test.input.request, planner, suite.context.hash);
-        const passages = retrieved?.passages ?? [];
-        return runSopCase(test, { profile: scope.profile, task: task.title, passages, retrieval: retrieved?.plan, skill: suite.skill.markdown, instructions: instructionsFor(round.instructions, task.id), allowedTasks, humanRelease: humanRelease(task), contract: contractFor(task.id) },
-          ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: CASE_TIMEOUT_MS, maxTokens: 8192, seed: 11, ...(endpoint ?? {}) }), rep);
+        return serveSopCase({
+          test, tasks, profile: scope.profile, sopId: suite.sopId, contextHash: suite.context.hash, skill: suite.skill.markdown, guidance: round.instructions, humanRelease, contractFor, planner, rep,
+          run: ({ system, user }) => chatCompletion({ system, messages: [{ role: "user", content: user }], model, json: true, timeoutMs: CASE_TIMEOUT_MS, maxTokens: 8192, seed: 11, ...(endpoint ?? {}) }),
+        });
       }), stepStart + STEP_BUDGET_MS), keep);
       usage = spend = m.usage;
       // the tests that finished inside the budget are kept; the others wait for the next step. A step that made no progress is followed by a one-test step with the whole budget, and a test that cannot

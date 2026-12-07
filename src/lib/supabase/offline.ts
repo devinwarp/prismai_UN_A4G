@@ -75,6 +75,7 @@ class Query implements PromiseLike<Result> {
   delete() { this.op = "delete"; return this; }
   eq(k: string, v: unknown) { this.filters.push((r) => r[k] === v); return this; }
   neq(k: string, v: unknown) { this.filters.push((r) => r[k] !== v); return this; }
+  gte(k: string, v: unknown) { this.filters.push((r) => String(r[k] ?? "") >= String(v)); return this; }
   in(k: string, v: unknown[]) { this.filters.push((r) => v.includes(r[k])); return this; }
   is(k: string, v: unknown) { this.filters.push((r) => (r[k] ?? null) === v); return this; }
   like(k: string, pat: string) { const re = new RegExp(`^${pat.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`); this.filters.push((r) => re.test(String(r[k] ?? ""))); return this; }

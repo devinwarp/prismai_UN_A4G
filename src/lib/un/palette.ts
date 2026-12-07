@@ -39,10 +39,12 @@ export function rank(entries: Entry[], query: string, cap = PER_GROUP): Entry[] 
   return scored.filter((x) => (seen[x.e.group] = (seen[x.e.group] ?? 0) + 1) <= cap).map((x) => x.e);
 }
 
-/** What the palette shows: the ranked entries, then, once something is typed, an honest Ask line (the Guide is not built yet). */
-export function results(entries: Entry[], query: string, t: T): Entry[] {
+/** What the palette shows: the ranked entries, then, once something is typed, an Ask line. With the Guide on it opens Prism Guide with the typed words (`ask-guide`); otherwise it is the honest "coming" line. */
+export function results(entries: Entry[], query: string, t: T, guide = false): Entry[] {
   const out = rank(entries, query);
-  return norm(query) ? [...out, { id: "ask", group: "ask", label: t("pal.ask.soon", "Prism Guide is coming. Open Outside requests"), href: OUTSIDE }] : out;
+  if (!norm(query)) return out;
+  if (guide) return [...out, { id: "ask-guide", group: "ask", label: t("pal.ask.guide", "Ask Prism Guide: {q}").replace("{q}", query.trim().slice(0, 80)), href: "#guide" }];
+  return [...out, { id: "ask", group: "ask", label: t("pal.ask.soon", "Prism Guide is coming. Open Outside requests"), href: OUTSIDE }];
 }
 
 /** The menu pages. `tools` entries are for someone who reads every use case, as in the main menu. */

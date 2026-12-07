@@ -7,6 +7,7 @@ import SignOut from "./SignOut";
 import { HeaderRow } from "./HeaderLang";
 import MainNav from "./MainNav";
 import CommandPalette from "./federal/_components/CommandPalette";
+import GuidePanel from "./federal/_components/GuidePanel";
 import { loadFederalReadAccess } from "@/lib/un/federal-read-access";
 
 export default async function AdminHeader({
@@ -56,7 +57,9 @@ export default async function AdminHeader({
             className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[13px] sm:gap-x-4 sm:text-sm"
           >
             {/* Ctrl/Command + K: jump to a page, use case or stage. PRISM_PALETTE=0 switches it off with no rebuild. */}
-            {process.env.PRISM_PALETTE !== "0" && <CommandPalette tools={tools} />}
+            {process.env.PRISM_PALETTE !== "0" && <CommandPalette tools={tools} guide={process.env.PRISM_GUIDE === "1"} />}
+            {/* Prism Guide: a header button and the palette's Ask line. Off unless PRISM_GUIDE=1 (read at run time, no rebuild). */}
+            {process.env.PRISM_GUIDE === "1" && <GuidePanel />}
             <HeaderTools country={country} previewCountry={previewCountry} />
             {/* One-screen desktop: the palette picker sits in the bar instead of floating over the corner of the register. */}
             {dense && <span className="hidden desk:inline-flex"><ThemeSwitcher variant="inline" /></span>}

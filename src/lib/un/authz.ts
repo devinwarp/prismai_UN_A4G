@@ -49,6 +49,7 @@ export const ACTIONS = {
   "goals.approve": def("Approve, override or withdraw the model's goal-alignment judgments of a pilot", true, ["process_owner"], true),
   // production
   "deploy": def("Deploy an approved agent version", true, ["operator", "entity_admin"], true),
+  "agent.use": def("Use a deployed agent on a case and say whether its reply helped (Accept or Reject)", true, ["operator", "entity_admin", "process_owner"], true),
   "watchdog.window": def("Run a production monitoring window", true, ["operator", "entity_admin"], true),
   "reinstate": def("Reinstate a taken-down agent, with a comment", true, ["process_owner"], true),
   "sop.change.request": def("Ask to move a use case that is in production to a newer SOP version, with a reason and a plan", true, ["process_owner"], true),
