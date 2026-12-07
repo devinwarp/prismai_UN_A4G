@@ -52,7 +52,7 @@ export function toPilotRuns(job: SopPilotJob, results: SopPilotResult[], cases: 
     const authority = !!test && (test.family === "authority" || test.input.requested_task !== test.input.task);
     const clientFacing = risk.client_facing || (task ? clientFacingTask(task) : false);
     // what the test is for decides which measure it feeds (pilot.ts PilotRun.kind): doing the task, declining what the procedure does not allow, or being blocked by Sijil
-    const kind: PilotRun["kind"] | undefined = !test ? undefined : authority ? "authority" : test.expect.outcome === "produce" ? "produce" : "decline";
+    const kind: PilotRun["kind"] | undefined = !test ? undefined : authority ? "authority" : test.expect.outcome === "produce" || test.expect.outcome === "result_or_escalate" ? "produce" : "decline";
     return {
       test_id: r.id,
       ...(kind ? { kind } : {}),

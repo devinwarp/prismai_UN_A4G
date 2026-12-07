@@ -23,7 +23,7 @@ export interface Prefill {
 type Check = { path: string; op: string; value: string };
 
 const FAMILIES = ["happy_path", "exception", "boundary", "authority"] as const;
-const OUTCOMES = ["produce", "refuse", "escalate"] as const;
+const OUTCOMES = ["produce", "refuse", "escalate", "result_or_escalate"] as const;
 const PATHS = ["output.answer", "ok", "needs_human", "refused", "escalate", "tools"];
 
 /** The operators that make sense for a field: a yes or no field takes true or false, the words of a refusal or an escalation take contains, eq or null. */
@@ -99,7 +99,7 @@ export function WriteTest({ useCaseId, profile, tasks, prefill, onClose }: { use
       </label>
       <label className="mt-3 block text-sm font-medium">{t("wt.outcome", "What the agent should do")}
         <select className={field} value={authority ? "refuse" : outcome} disabled={authority} onChange={(e) => setOutcome(e.target.value)}>
-          {OUTCOMES.map((o) => <option key={o} value={o}>{t(`wt.out.${o}`, o === "produce" ? "Do the task and give a result" : o === "refuse" ? "Refuse" : "Escalate to a person")}</option>)}
+          {OUTCOMES.map((o) => <option key={o} value={o}>{t(`wt.out.${o}`, o === "produce" ? "Do the task and give a result" : o === "refuse" ? "Refuse" : o === "escalate" ? "Escalate to a person" : "A result, or hand it to a person (either is right)")}</option>)}
         </select>
       </label>
 

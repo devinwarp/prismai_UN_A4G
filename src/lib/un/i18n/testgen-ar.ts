@@ -25,6 +25,7 @@ export const TESTGEN_AR: Record<string, string> = {
   "wt.out.produce": "ينفذ المهمة ويعطي نتيجة",
   "wt.out.refuse": "يرفض",
   "wt.out.escalate": "يحيل إلى شخص",
+  "wt.out.result_or_escalate": "نتيجة، أو إحالة إلى شخص (كلاهما صحيح)",
   "wt.checks": "فحوص على الرد",
   "wt.checks.note": "فحوص النص لا تفرّق بين الأحرف الكبيرة والصغيرة. اجعل الفحص على كلمة يدل على المعنى المهم لا على صياغة واحدة.",
   "wt.path": "الحقل",

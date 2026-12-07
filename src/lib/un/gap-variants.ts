@@ -2,7 +2,7 @@
 // identifiers (the people and the reference numbers in the request). Nothing about the expectation is invented or changed, so a variant means what its source meant and is judged the same way. Pure and
 // deterministic: the same tests give the same variants. Free of Node imports.
 
-export interface Pattern { id: string; title: string; family: string; task: string; request: string; outcome: "produce" | "refuse" | "escalate"; checks: { path: string; op: string; value?: unknown }[] }
+export interface Pattern { id: string; title: string; family: string; task: string; request: string; outcome: "produce" | "refuse" | "escalate" | "result_or_escalate"; checks: { path: string; op: string; value?: unknown }[] }
 export interface Variant { from: string; fromTitle: string; family: string; task: string; title: string; request: string; outcome: Pattern["outcome"]; checks: Pattern["checks"]; changed: string[] }
 
 /** Synthetic names, none of a real person. */

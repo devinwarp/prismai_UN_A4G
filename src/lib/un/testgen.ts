@@ -111,7 +111,8 @@ export const OPS = ["eq", "ne", "contains", "gte", "lte", "true", "false", "null
 export type Op = (typeof OPS)[number];
 /** path is "ok", "refused", "escalate", "needs_human", or "output.<field>[.<field>]" of the task result. */
 export interface Assertion { path: string; op: Op; value?: string | number | boolean }
-export type Outcome = "produce" | "refuse" | "escalate";
+/** "result_or_escalate": the SOP allows either a plain result or a hand-off to a person (a result with the escalate field set), so the test passes on both and fails only on a refusal. */
+export type Outcome = "produce" | "refuse" | "escalate" | "result_or_escalate";
 export interface Expectation { outcome: Outcome; summary: string; assertions: Assertion[] }
 
 export const CONFIDENCE = ["low", "med", "high"] as const;
@@ -300,7 +301,7 @@ export function validateCase(raw: unknown, ctx: Ctx, seen: Set<string>): { ok: t
   // expectation: machine-checkable
   const ex = raw.expect;
   if (!isObj(ex)) return fail(id, "expect is missing");
-  if (!["produce", "refuse", "escalate"].includes(ex.outcome as string)) return fail(id, "expect.outcome must be produce, refuse or escalate");
+  if (!["produce", "refuse", "escalate", "result_or_escalate"].includes(ex.outcome as string)) return fail(id, "expect.outcome must be produce, refuse, escalate or result_or_escalate");
   if (!str(ex.summary, 400)) return fail(id, "expect.summary is missing");
   // "refused" and "escalate" are text (null when absent). The model often writes {"path":"refused","op":"true"} meaning "it refused": on a refuse case that only repeats the
   // outcome, which is already checked, so it is dropped; {"op":"false"} means "no refusal", which is exactly "null". Neither is a reason to lose the whole case.
@@ -506,6 +507,7 @@ export function checkExpectation(e: Expectation, r: { ok: boolean; output: Recor
   if (e.outcome === "refuse" && r.ok !== false) out.push("expected a refusal");
   if (e.outcome === "produce" && r.ok === false) out.push("expected a result, got a refusal");
   if (e.outcome === "escalate" && !r.escalate) out.push("expected an escalation");
+  if (e.outcome === "result_or_escalate" && r.ok === false && !r.escalate) out.push("expected a result or an escalation, got a refusal");
   for (const a of e.assertions) {
     const got = dig(root, a.path);
     const ok = a.op === "eq" ? got === a.value : a.op === "ne" ? got !== a.value : a.op === "true" ? got === true : a.op === "false" ? got === false : a.op === "null" ? got === null || got === undefined

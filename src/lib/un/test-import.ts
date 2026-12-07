@@ -56,8 +56,8 @@ export function parseTestsMd(text: string, taskIds?: string[]): { tests: ParsedT
     if (!f.Title || !f.Request) { problems.push(`${where}: a test needs a Title and a Request`); return; }
     const task = (f.Task ?? f.heading ?? "").trim();
     if (!task || (taskIds?.length ? !taskIds.includes(task) : !/^[A-Za-z][A-Za-z0-9._-]{0,15}$/.test(task))) { problems.push(`${where}: ${task ? `"${task}" is not a task of this job profile` : "no task (a Task line, or a heading naming it)"}`); return; }
-    const outcome = (f["Expected outcome"] ?? "produce").split(/\s/)[0].replace(/[^a-z]/g, "");
-    if (!["produce", "refuse", "escalate"].includes(outcome)) { problems.push(`${where}: the expected outcome "${outcome}" is not produce, refuse or escalate`); return; }
+    const outcome = (f["Expected outcome"] ?? "produce").split(/\s/)[0].replace(/[^a-z_]/g, "");
+    if (!["produce", "refuse", "escalate", "result_or_escalate"].includes(outcome)) { problems.push(`${where}: the expected outcome "${outcome}" is not produce, refuse, escalate or result_or_escalate`); return; }
     tests.push({ task, family: f.Kind, title: f.Title.trim(), request: f.Request.trim(), outcome, checks: parseChecks(f.Checks ?? ""), reason: (f.Reason ?? "").trim() });
   };
   for (const ln of text.split(/\r?\n/)) {
