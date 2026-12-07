@@ -223,7 +223,7 @@ async function advance(scope: PilotScope, who: Authorised, jobId: string): Promi
           const again = await ask(tuneBlocksPrompt({ skill: suite.skill.markdown, retained: job.retained.blocks, failures, ledger, keep: mustKeep, reference, problem: merged.why }), (u) => keep(addSnapshots(m.usage, u)));
           usage = spend = addSnapshots(usage, again.usage);
           m = again;
-          merged = mergeProposal(job.retained.blocks, m.result, failingIds);
+          merged = mergeProposal(job.retained.blocks, m.result, failingIds, { cutOverlong: true });
         }
         if (!merged.ok) {
           next = { ...job, status: "round_limit", message: `${merged.why} Tuning stopped with the guidance kept so far. Certify it, or start another tuning run.` };

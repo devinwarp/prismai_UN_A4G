@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { SopPilotCase, SopPilotJob, SopPilotResult } from "../src/lib/un/sop-pilot.ts";
 import {
-  MAX_BLOCK_CHARS, MAX_GUIDANCE, applyVerdicts, assembleBlocks, failureDetail, failingTuning, finishTuneRound, instructionsFor, mergeProposal, parseBlocks, retainedGuidance, splitTests, tuneBlocksPrompt, verifyChanges,
+  MAX_BLOCK_CHARS, MAX_GUIDANCE, fitBlock, applyVerdicts, assembleBlocks, failureDetail, failingTuning, finishTuneRound, instructionsFor, mergeProposal, parseBlocks, retainedGuidance, splitTests, tuneBlocksPrompt, verifyChanges,
 } from "../src/lib/un/sop-tuner.ts";
 
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
@@ -124,4 +124,19 @@ test("the route runs the tuner as a process: blocks per task at a case, a verifi
   assert.match(route, /splitTests\(suite\.cases, suite\.context\.hash\)/);
   assert.match(route, /failingTuning\(job\.retained\.results, suite\.cases, job\.split, tuningSkip\(job, job\.retained\.results, suite\.cases\)\)/, "the tests the failure review found wrong, and a task given up on, are left out");
   assert.match(route, /previous\.mode === "certify" \? \(previous\.rounds\[0\]\?\.instructions/);
+});
+
+test("a block over its limit is refused with its length, and on the retry cut back to its last whole sentence", () => {
+  const sentence = "Return a query when the evidence is missing. ";
+  const long = sentence.repeat(Math.ceil((MAX_BLOCK_CHARS + 200) / sentence.length));
+  const retained = { general: "", tasks: {} as Record<string, string> };
+  const first = mergeProposal(retained, { tasks: { T04: long } }, ["T04"]);
+  assert.equal(first.ok, false);
+  assert.match((first as { why: string }).why, new RegExp(`it was ${long.trim().length}`));
+  const second = mergeProposal(retained, { tasks: { T04: long } }, ["T04"], { cutOverlong: true });
+  assert.equal(second.ok, true);
+  const block = (second as { candidate: { tasks: Record<string, string> } }).candidate.tasks.T04;
+  assert.ok(block.length <= MAX_BLOCK_CHARS && block.endsWith("."), "cut at a sentence end within the limit");
+  assert.equal(fitBlock("x".repeat(MAX_BLOCK_CHARS + 50)), null, "no sentence end in the first half: nothing is made up");
+  assert.equal(fitBlock("short."), "short.");
 });
