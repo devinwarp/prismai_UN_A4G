@@ -64,8 +64,13 @@ export default function SopWorkbench({ samples, canEdit, uc02Id, country, entiti
 
   const choose = (d: Doc) => { setDoc(d); setPick(d.id); setActive([]); setMsg(null); setLink(null); };
   const post = async (url: string, body: unknown) => {
-    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return { ok: res.ok, data: (await res.json().catch(() => ({}))) as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    // a dropped connection must not leave the button busy: it answers like a failed request
+    try {
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return { ok: res.ok, data: (await res.json().catch(() => ({}))) as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    } catch {
+      return { ok: false, data: { error: t("gt.failed", "The request failed.") } as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    }
   };
   const attachUc02 = async () => {
     setBusy(true); setMsg(null);

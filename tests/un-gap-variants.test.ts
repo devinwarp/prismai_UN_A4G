@@ -65,7 +65,7 @@ test("a task short of N tests gets N variants, one of each source in turn, never
 test("the route builds the variants from tests that passed in the last run, validates each like a person's test, and adds it to the set; the screen has one button; nothing here names a use case", () => {
   const route = read("src/app/api/admin/un/use-cases/[id]/testgen/route.ts");
   const block = route.slice(route.indexOf('if (act === "fill_gaps")'), route.indexOf('if (act === "write")'));
-  assert.match(block, /thinTasks\(tstate\.blueprints, \[\], minTests, taskIds\)/, "only tests in the set count, not waiting proposals");
+  assert.match(block, /thinTasks\(tstate\.blueprints, \[\], minTests, taskIds, need\.sop\?\.hash\)/, "only tests in the set count, not waiting proposals, and only those written against the SOP version now in force");
   assert.match(block, /passedIds = new Set\(results\.filter\(\(r\) => r\.passed && !failedIds\.has\(r\.id\)\)/, "only a test whose every run passed is a pattern");
   assert.match(block, /x\.family !== "authority"/);
   assert.match(block, /writtenCase\(/);

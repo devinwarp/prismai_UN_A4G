@@ -109,3 +109,8 @@ export function checkJudgeBudget(i: { dayCalls: number; planned: number; limits:
   }
   return { ok: true };
 }
+
+/** The calls to charge a step: what the meter counted, even when that is none (an authority-only batch or one that timed out made no call). The plan is the figure only when there is no meter reading. */
+export function callsCharged(metered: number | null | undefined, planned: number): number {
+  return typeof metered === "number" && Number.isFinite(metered) && metered >= 0 ? metered : planned;
+}

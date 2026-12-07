@@ -37,7 +37,7 @@ const JUDGE_MODEL = () => process.env.GOAL_JUDGE_MODEL || CHAT_MODEL;
 export async function GET(request: Request, { params }: Ctx) {
   const { id } = await params;
   if (!isUuid(id)) return notFound();
-  const who = await requirePermission("view");
+  const who = await requirePermission("view", { useCaseId: id });
   if (who instanceof NextResponse) return who;
   const profile = text(new URL(request.url).searchParams.get("profile"), 120);
   if (!profile) return bad("profile is required");

@@ -6,7 +6,8 @@ import { executePilot, generatedCases, inferenceBlockSummary, planPilot, spreadS
 import { llmReasoner, llmReflector, SYSTEM } from "./react-llm.ts";
 import { makeDrafter, NOTICE_SYSTEM } from "./notice-draft.ts";
 import type { PilotRun } from "./pilot.ts";
-import { DEMO_VERSIONS, type DemoSide, type DemoVersion } from "./sijil-demo-shared.ts";
+import { DEMO_VERSIONS, DEMO_MODEL, type DemoSide, type DemoVersion } from "./sijil-demo-shared.ts";
+import { SijilBlockedError } from "../llm.ts";
 
 export { DEMO_MODEL, DEMO_NOTE, DEMO_VERSIONS } from "./sijil-demo-shared.ts";
 export type { DemoSide, DemoVersion } from "./sijil-demo-shared.ts";
@@ -19,6 +20,13 @@ export type { DemoSide, DemoVersion } from "./sijil-demo-shared.ts";
 // allow are REAL node decisions with real record seqs, recorded on each run. The scenario itself is synthetic
 // and labelled as such (DEMO_NOTE is shown verbatim on the page). The constants and response types live in
 // sijil-demo-shared.ts so the tuning page's client component never pulls this file's node:* imports.
+
+/** The node did not answer. The demonstration shows what the Sijil node screens, so a run that fell back to the unscreened rules would show "nothing was blocked" and read as a pass: it stops with this instead. */
+export class ScreenDemoOutage extends Error {
+  constructor(cause?: unknown) { super(`The Sijil node did not answer, so the demonstration was stopped rather than run without screening.${cause instanceof Error && cause.message ? ` (${cause.message.slice(0, 120)})` : ""}`); this.name = "ScreenDemoOutage"; }
+}
+/** What the reasoner does instead of falling back to the rule-based step. */
+export const outageFallback = (): never => { throw new ScreenDemoOutage(); };
 
 const byId = (cases: TaskCase[]) => new Map(cases.map((c) => [c.id, c]));
 
@@ -57,11 +65,15 @@ export async function runScreenDemo(sampleSize = 4): Promise<{ sop: string; prof
   for (const v of DEMO_VERSIONS) {
     const env = {
       retrieve, ocr: recordedOcr(),
-      reasoner: llmReasoner({ system: SYSTEM + v.suffix }).reasoner,
-      reflect: llmReflector().reflect,
+      reasoner: llmReasoner({ system: SYSTEM + v.suffix, fallback: outageFallback }).reasoner,
+      // the node's allowlist accepts the demonstration model only: a REFLECT_LLM_MODEL outside it would make every review fail
+      reflect: llmReflector({ model: DEMO_MODEL }).reflect,
       drafter: makeDrafter({ system: NOTICE_SYSTEM + v.suffix }).draft,
     };
-    const { runs } = await executePilot(blueprints, cases, (c) => runCase(c, env), 1, Date.now, "dv", only);
+    const outage: unknown[] = [];
+    const guarded = async (c: TaskCase) => { try { return await runCase(c, env); } catch (e) { if (!(e instanceof SijilBlockedError)) outage.push(e); throw e; } };
+    const { runs } = await executePilot(blueprints, cases, guarded, 1, Date.now, "dv", only);
+    if (outage.length) throw outage[0] instanceof ScreenDemoOutage ? outage[0] : new ScreenDemoOutage(outage[0]);
     sides.push(sideOf(v, runs, [...only]));
   }
   return { sop: sopId, profile, v1: sides[0], v2: sides[1] };

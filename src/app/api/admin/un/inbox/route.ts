@@ -7,6 +7,9 @@ import { loadAgentLog, loadAgentSettings, loadItem, loadItemsOf, loadOpenItems, 
 import { nextStepsFor } from "@/lib/un/inbox-next-service";
 import { loadPeople } from "@/lib/un/roles-store";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 /**
@@ -19,7 +22,7 @@ export async function GET(request: Request) {
   const orgId = who.org_id!;
   const url = new URL(request.url);
   if (url.searchParams.get("summary") === "1") return NextResponse.json({ counts: counts(await loadItemsOf(orgId, who.id)) });
-  const ran = await refresh(orgId, { id: who.id, legacy_role: who.role }).catch((e: Error) => ({ error: e.message }));
+  const ran = who.role === "viewer" ? null : await refresh(orgId, { id: who.id, legacy_role: who.role }).catch((e: Error) => ({ error: e.message }));
   const [items, settings, log] = await Promise.all([loadItemsOf(orgId, who.id), loadAgentSettings(orgId, who.id), loadAgentLog(orgId, who.id)]);
   // who an information item is waiting on: the people asked for the same event who have not dealt with it
   const mine = items.filter((i) => i.mode === "inform" && isOpen(i));
@@ -50,6 +53,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const who = await requirePermission("view");
   if (who instanceof NextResponse) return who;
+  if (who.role === "viewer") return forbidden("Read-only judge account: this action is disabled.");
   const orgId = who.org_id!;
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const act = text(b.action, 20);

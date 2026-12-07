@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/api-auth";
+import { requirePermission } from "@/lib/api-auth";
 import { loadRun } from "@/lib/un/runs";
 import { tamperLast } from "@/lib/un/tamper";
 
@@ -7,7 +7,7 @@ import { tamperLast } from "@/lib/un/tamper";
  * POST → tamper demo: edits an in-memory copy of the last record and returns
  * what the verifier says. Nothing is written; the stored run is untouched. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const who = await requireAdmin();
+  const who = await requirePermission("view");
   if (who instanceof NextResponse) return who;
   const { id } = await params;
   const row = await loadRun(who.org_id!, id);
@@ -19,7 +19,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 }
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const who = await requireAdmin();
+  const who = await requirePermission("view");
   if (who instanceof NextResponse) return who;
   const { id } = await params;
   const row = await loadRun(who.org_id!, id);

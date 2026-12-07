@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { bad, forbidden, requirePermission } from "@/lib/api-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isOffline } from "@/lib/supabase/offline-flag";
+import { loadKnownEntities } from "@/lib/un/entity-store";
 import { sweepPeople } from "@/lib/un/inbox-service";
 import { appendAgentLog } from "@/lib/un/inbox-store";
 import { entityAdminMay, planGrant, type GrantAction } from "@/lib/un/role-admin";
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
       const refused = entityAdminMay(grant, entity, { rows: [], useCases: ucs });
       if (refused) return forbidden(refused);
     }
-    const dry = planGrant({ ...grant, user_id: "new-user" }, { rows: [], knownUsers: ["new-user"], knownUseCases: ucs.map((u) => u.id), knownEntities: [...new Set(ucs.map((u) => u.entity))], knownCountries: await knownCountryIds(orgId), by: who.id });
+    const dry = planGrant({ ...grant, user_id: "new-user" }, { rows: [], knownUsers: ["new-user"], knownUseCases: ucs.map((u) => u.id), knownEntities: (await loadKnownEntities(orgId)).known, knownCountries: await knownCountryIds(orgId), by: who.id });
     if (!dry.ok) return bad(dry.error);
   }
 
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
   if (pe) return NextResponse.json({ error: pe.message }, { status: 500 });
   let granted = false;
   if (grant) {
-    const plan = planGrant({ ...grant, user_id: id }, { rows: await loadAssignmentRows(orgId), knownUsers: [id], knownUseCases: ucs.map((u) => u.id), knownEntities: [...new Set(ucs.map((u) => u.entity))], knownCountries: await knownCountryIds(orgId), by: who.id });
+    const plan = planGrant({ ...grant, user_id: id }, { rows: await loadAssignmentRows(orgId), knownUsers: [id], knownUseCases: ucs.map((u) => u.id), knownEntities: (await loadKnownEntities(orgId)).known, knownCountries: await knownCountryIds(orgId), by: who.id });
     if (plan.ok && plan.type === "grant") granted = !(await insertAssignment(orgId, plan.row));
   }
   if (text(b.item_id, 80)) await appendAgentLog(orgId, who.id, { item_id: text(b.item_id, 80), action: "user_created_by_person", outcome: "done", detail: { email, job_title, entity, role: role || null } });

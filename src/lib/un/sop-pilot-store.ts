@@ -24,10 +24,17 @@ export async function readSopPilot(scope: PilotScope, id?: string): Promise<JobR
 /** The most recent runs of one job profile, newest first, so the Pilot screen can show the tuning loop and a later certify run side by side. */
 export async function listSopPilots(scope: PilotScope, limit = 3): Promise<SopPilotJob[]> {
   // newest first and cut in the query: a profile keeps every run it ever made, and each one carries all its test results
-  const { data, error } = await createAdminClient().from("un_sop_pilot_jobs").select("job").eq("org_id", scope.orgId).eq("use_case_id", scope.useCaseId).eq("profile", scope.profile)
-    .order("started_at", { ascending: false }).limit(limit);
+  const base = () => createAdminClient().from("un_sop_pilot_jobs").select("job").eq("org_id", scope.orgId).eq("use_case_id", scope.useCaseId).eq("profile", scope.profile);
+  const { data, error } = await base().order("started_at", { ascending: false }).limit(limit);
   if (error) throw storeError(error);
-  return ((data ?? []) as { job: SopPilotJob }[]).map((r) => r.job);
+  const jobs = ((data ?? []) as { job: SopPilotJob }[]).map((r) => r.job);
+  // the newest certified run belongs in the window however many baselines and tunings came after it: certified and settled are read from it
+  if (limit < 50 && !jobs.some((j) => j.mode === "certify" && j.status === "certified")) {
+    const { data: cert } = await base().eq("job->>mode", "certify").eq("job->>status", "certified").order("started_at", { ascending: false }).limit(1);
+    const kept = ((cert ?? []) as { job: SopPilotJob }[])[0]?.job;
+    if (kept && !jobs.some((j) => j.id === kept.id)) jobs.push(kept);
+  }
+  return jobs;
 }
 
 export async function startSopPilot(scope: PilotScope, job: SopPilotJob) {

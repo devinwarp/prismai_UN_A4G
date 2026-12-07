@@ -1,4 +1,3 @@
-import Link from "next/link";
 import DevDbBanner from "@/components/DevDbBanner";
 import PrismMark from "@/components/PrismMark";
 import ThemeSwitcher from "@/components/ThemeSwitcher";

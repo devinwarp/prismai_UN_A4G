@@ -10,6 +10,9 @@ import { translateQuery } from "@/lib/un/query-translate";
 import { searchSop } from "@/lib/un/sop-kb";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 const SOP = "SOP-LIC-014";
 const PROFILE = "Document Verification Analyst";
 const DEMO_CASE = "CASE-DEMO-1";

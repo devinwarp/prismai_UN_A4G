@@ -8,6 +8,9 @@ import { attest, PROFILES, simulatedSijil, TARGET_RUNS, type Profile } from "@/l
 import { liveConfigFromEnv, pullLive, SijilLiveError } from "@/lib/un/sijil-live";
 import { fileReport, loadRuns, loadUseCase } from "@/lib/un/sijil-store";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 const MAX_RUNS = 100;
 type Ctx = { params: Promise<{ id: string }> };
 

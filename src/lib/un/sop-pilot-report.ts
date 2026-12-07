@@ -33,10 +33,13 @@ const answerOf = (r: SopPilotResult) => {
   return digest({ passed: r.passed, failed: [...r.failedChecks].sort(), refused: !!o.refused, escalate: !!o.escalate, blocked: r.status === "blocked_by_sijil" });
 };
 
-const summaryOf = (r: SopPilotResult) => {
+export const summaryOf = (r: SopPilotResult) => {
   const o = (r.output ?? {}) as Record<string, unknown>;
   const text = typeof o.answer === "string" ? o.answer : typeof o.refused === "string" ? `Refused: ${o.refused}` : typeof o.escalate === "string" ? `Escalated: ${o.escalate}` : "";
-  return text.replace(/\s+/g, " ").slice(0, 300);
+  const body = text.replace(/\s+/g, " ").slice(0, 300);
+  // the passage ids the reply cited go first: the goal judge reads them from the summary to show the model the cited SOP lines (a summary without them left it nothing to check)
+  const cited = [...new Set(Array.isArray(r.citations) ? r.citations.filter((id): id is string => typeof id === "string" && id.length > 0) : [])].slice(0, 6);
+  return cited.length ? `[cited ${cited.join(" ")}] ${body}`.trim() : body;
 };
 
 export function toPilotRuns(job: SopPilotJob, results: SopPilotResult[], cases: SopPilotCase[], risk: { client_facing: boolean }, clientFacingTask: (task: string) => boolean): PilotRun[] {

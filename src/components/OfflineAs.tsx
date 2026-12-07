@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 interface Person { id: string; email: string | null; name: string | null; job_title: string | null; legacy_role: string | null; roles: string[] }
 
 /** Offline only (the banner renders it only then): choose which person of the local store you are signed in as, to try each role and what it can do. */
 export default function OfflineAs() {
+  const router = useRouter();
   const [people, setPeople] = useState<Person[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +20,9 @@ export default function OfflineAs() {
   async function pick(id: string) {
     setBusy(true);
     await fetch("/api/offline/as", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id || null }) });
-    window.location.href = "/admin/federal";
+    router.push("/admin/federal");
+    router.refresh();
+    setBusy(false);
   }
 
   if (people.length < 2) return null;

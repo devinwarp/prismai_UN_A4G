@@ -47,7 +47,7 @@ async function readiness(orgId: string, ucExt: string, entity: string, sopId: st
 export async function GET(_request: Request, { params }: Ctx) {
   const { id } = await params;
   if (!isUuid(id)) return notFound();
-  const who = await requirePermission("view");
+  const who = await requirePermission("view", { useCaseId: id });
   if (who instanceof NextResponse) return who;
   const uc = await loadUseCase(who.org_id!, id);
   if (!uc) return notFound();

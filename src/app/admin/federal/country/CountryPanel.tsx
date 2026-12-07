@@ -70,7 +70,7 @@ export function CountryPanel({ canEdit, active, selected, countries, countryOpti
       setElapsed(Math.round(performance.now() - t0.current));
       if (!res.ok || !out || out.ok === false) setError(String(out?.error ?? tr(lang, "gt.failed", "The request failed.")));
       else {
-        setNote(tr(lang, "cn.m.saved", "Saved."));
+        setNote(action === "reset" ? (out.noop ? tr(lang, "cn.reset.noop", "Already at the starting state. Nothing to undo and nothing logged.") : tr(lang, "cn.reset.done", "Reset to starting state.")) : tr(lang, "cn.m.saved", "Saved."));
         okRef.current = true;
         if (action === "add_country" && typeof body.id === "string") router.replace(countryHref("/admin/federal/country#docs-" + body.id, body.id));
         else router.refresh();
@@ -163,6 +163,18 @@ export function CountryPanel({ canEdit, active, selected, countries, countryOpti
       )}
       {error && <p role="alert" className="text-sm text-[color:var(--color-v-nogo)]">{error}</p>}
       {note && !busy && <p role="status" className="text-sm">{note}</p>}
+
+      <div className="rounded-xl border border-line p-4" data-testid="reset-country-demo">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-medium">{tr(lang, "cn.reset", "Reset")}</h3>
+            <p className="mt-1 text-sm text-ink-soft">{tr(lang, "cn.reset.h", "Deletes only what this feature created and logs the reset. No other data is touched.")}</p>
+          </div>
+          <button type="button" className={btnGhost} disabled={!!busy} onClick={() => void call("reset", {})}>
+            {busy === "reset" ? "…" : tr(lang, "cn.reset", "Reset")}
+          </button>
+        </div>
+      </div>
 
     </div>
   );

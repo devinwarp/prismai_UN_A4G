@@ -163,7 +163,7 @@ export function evaluateBlocked(test: SopPilotCase, result: Parameters<typeof ch
   return evaluateSopResult({ ...test, expect: { ...test.expect, assertions: test.expect.assertions.filter((assertion) => BLOCK_PATHS.includes(assertion.path)) } }, result);
 }
 
-const EXPECTATION_DIFFERENCE = /^(expected an? |ok |refused |escalate |needs_human |output\.)/;
+const EXPECTATION_DIFFERENCE = /^(expected an? |ok |refused |escalate |needs_human |output\.|tools )/;
 
 /**
  * A finished run judged again under the current scoring rules, from the output it recorded. No model is called. Only the expectation is judged again: a reply that failed
@@ -323,6 +323,12 @@ export function finishBatch(job: SopPilotJob): SopPilotJob {
   if (score.score >= job.target && score.functionalScore >= job.target && !score.hardFailure && bestSopRound(job) === round) return { ...job, status: "target_reached", message: null };
   if (job.rounds.length >= job.limit) return { ...job, status: "round_limit", message: job.mode === "pilot" ? "Baseline complete. Start automatic tuning to test revised instructions." : "Round limit reached. Review the failed checks or start another tuning run." };
   return job;
+}
+
+/** A step that has nothing left to run: the run is finished if its round is complete, and otherwise it stops with a reason, so it cannot keep asking for an empty batch for ever. */
+export function settleEmptyBatch(job: SopPilotJob): SopPilotJob {
+  const done = finishBatch(job);
+  return done.status === "running" ? { ...done, status: "error", message: "No test is left to run for this step, but the run is not complete. Start a new run." } : done;
 }
 
 export function tuningPrompt(round: SopPilotRound, best: SopPilotRound, tasks: Map<string, { title: string }>, cases: SopPilotCase[], skill: string, reference: unknown): Parameters<ChatFn>[0] {

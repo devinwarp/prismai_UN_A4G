@@ -10,6 +10,9 @@ import { nextStep } from "@/lib/un/scenario";
 import { loadHitlConfig, loadUnUseCases } from "@/lib/un/store";
 import { scenarioFor } from "@/lib/un/evidence-scenario";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 /** POST { llm?: boolean } → releases the next staged step. With llm the role
  * agents call the model (rules still decide the verdict); without, they run
  * in deterministic mode. A run whose log fails verification is not advanced. */

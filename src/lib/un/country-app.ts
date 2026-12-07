@@ -24,7 +24,20 @@ export function appCountryDeps(orgId: string): Deps {
     gov: noGov,
     useCases: {
       upsert: (uc) => importUnUseCases(orgId, [uc]),
-      remove: async (ext) => { await createAdminClient().from("un_use_cases").delete().eq("org_id", orgId).eq("ext_id", ext); },
+      remove: async (ext) => {
+        const sb = createAdminClient();
+        const { data } = await sb.from("un_use_cases").select("id").eq("org_id", orgId).eq("ext_id", ext);
+        for (const { id: ucId } of (data ?? []) as { id: string }[]) {
+          const { data: att } = await sb.from("un_sop_attachments").select("sop_id").eq("org_id", orgId).eq("use_case_id", ucId);
+          await sb.from("un_sop_attachments").delete().eq("org_id", orgId).eq("use_case_id", ucId);
+          for (const { sop_id: sopId } of (att ?? []) as { sop_id: string }[]) {
+            await sb.from("un_kb_chunks").delete().eq("org_id", orgId).eq("sop_id", sopId);
+            await sb.from("un_kb_sops").delete().eq("org_id", orgId).eq("sop_id", sopId);
+            await sb.from("un_sop_versions").delete().eq("org_id", orgId).eq("sop_id", sopId);
+          }
+        }
+        await sb.from("un_use_cases").delete().eq("org_id", orgId).eq("ext_id", ext);
+      },
     },
     // UC02's flags come from the organisation's own row when it has one
     marsa: async () => {

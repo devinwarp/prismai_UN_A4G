@@ -3,9 +3,10 @@ import { bad, notFound, requirePermission } from "@/lib/api-auth";
 import { sendMail } from "@/lib/mail";
 import { isOffline } from "@/lib/supabase/offline-flag";
 import { replaceLogin } from "@/lib/un/account-login";
-import { isTemporaryEmail } from "@/lib/un/country-roster";
+import { emailInEntityDomain, isTemporaryEmail } from "@/lib/un/country-roster";
 import { loadOpenItems, updateItem } from "@/lib/un/inbox-store";
-import { loadPeople } from "@/lib/un/roles-store";
+import { entityMayReplace } from "@/lib/un/role-admin";
+import { loadAssignmentRows, loadPeople, loadUseCaseChoices } from "@/lib/un/roles-store";
 import { sweepPeople } from "@/lib/un/inbox-service";
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -33,6 +34,11 @@ export async function POST(request: Request) {
   const people = await loadPeople(orgId);
   const person = people.find((p) => p.id === userId);
   if (!person) return notFound();
+  // an entity admin reaches only the people of their own entity, never an administrator, a platform account or someone in another entity
+  if (entity && !who.decide("users.manage").ok) {
+    const refused = entityMayReplace({ ...person, inEntityDomain: emailInEntityDomain(person.email, entity) }, entity, { rows: await loadAssignmentRows(orgId), useCases: await loadUseCaseChoices(orgId) });
+    if (refused) return NextResponse.json({ error: refused }, { status: 403 });
+  }
   if (!isTemporaryEmail(person.email)) return bad("This person already has a real login. Only a temporary one is replaced here");
   if (people.some((p) => p.id !== userId && (p.email ?? "").toLowerCase() === email)) return NextResponse.json({ error: "Someone with that email already exists" }, { status: 409 });
 

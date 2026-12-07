@@ -5,6 +5,9 @@ import { inputFromBody } from "@/lib/un/sop/data";
 import { llmAnalyzer } from "@/lib/un/sop/llm";
 import { ruleAnalyzer } from "@/lib/un/sop/reference";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 /** POST { sample } | { text, title?, entity? , use_model? } -> SopAnalysis. Pure: nothing is stored.
  * Admin only (uploads cost compute and may call a model); viewers read the precomputed samples on the page. */
 export async function POST(request: Request) {

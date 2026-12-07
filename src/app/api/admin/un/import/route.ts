@@ -12,6 +12,9 @@ import { checkTargets, parseTargetsCsv } from "@/lib/un/targets-csv";
 import { proposeTargetsFor, type ProposeResult } from "@/lib/un/targets-propose";
 import { draftTargetsForAll } from "@/lib/un/targets-agent";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 /** POST text/csv body (or { csv, targets_csv?, scope? }) → { imported, targets? } | 400 { error, errors[] }
  * targets_csv is the optional second file: one row per process target. It is checked with the use-case file before
  * anything is stored, and it only PROPOSES targets: a different person still approves them. */

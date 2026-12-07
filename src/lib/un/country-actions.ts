@@ -75,7 +75,7 @@ const policyCache = new Map<string, Chunk[]>();
 /** Chunks of a live-built scope: rebuilt from the staged files (deterministic), so any instance can serve it. */
 async function stagedChunks(d: Deps, c: Country): Promise<Chunk[]> {
   const files = c.custom ? (((await d.store.getBlob(`policydocs:${c.id}`)) as { files?: StagedFile[] } | null)?.files ?? []) : d.staged(c.stage!);
-  const key = JSON.stringify([c.id, files.map(({ text: _text, ...meta }) => meta)]);
+  const key = JSON.stringify([c.id, files.map((f) => { const m = { ...f }; delete (m as { text?: string }).text; return m; })]);
   const hit = policyCache.get(key);
   if (hit) return hit;
   const { chunks } = await buildPolicy(files, { embed: null });

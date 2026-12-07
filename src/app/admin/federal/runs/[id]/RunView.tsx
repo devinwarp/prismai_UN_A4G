@@ -93,15 +93,16 @@ export default function RunView({
     if (decision === "WITHHOLD" && !comment.trim()) { setErr(tr(lang, "uc.run.need_comment", "Withholding approval needs a comment.")); return; }
     setBusy(true);
     setErr(null);
-    const res = await fetch(`/api/admin/un/runs/${runId}/sign`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision, comment }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    setBusy(false);
-    if (res.ok) router.refresh();
-    else setErr(data.error ?? tr(lang, "uc.run.failed", "Failed"));
+    try {
+      const res = await fetch(`/api/admin/un/runs/${runId}/sign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, comment }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) router.refresh();
+      else setErr(data.error ?? tr(lang, "uc.run.failed", "Failed"));
+    } catch { setErr(tr(lang, "uc.run.failed", "Failed")); } finally { setBusy(false); }
   }
   const agents = [...new Set(state.log.map((r) => r.agent))];
   const rows = state.log.filter((r) => agent === "all" || r.agent === agent);
@@ -149,15 +150,15 @@ export default function RunView({
     setBusy(true);
     setErr(null);
     setPending({ names: form.recipients.map(roleName) });
-    const res = await fetch(`/api/admin/un/runs/${runId}/adhoc`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ summary: form.summary, recipients: form.recipients, llm, ...(form.gate ? { gate: form.gate, status: form.status } : {}), ...(form.expected ? { expected: form.expected } : {}), ...(form.gate && form.status === "fix_declared" && form.evidence.trim() ? { evidence: form.evidence.split(/[\s,;]+/).filter(Boolean) } : {}) }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    setBusy(false);
-    setPending(null);
-    if (res.ok) { setForm({ ...form, summary: "" }); router.refresh(); } else setErr(data.error ?? tr(lang, "uc.run.failed", "Failed"));
+    try {
+      const res = await fetch(`/api/admin/un/runs/${runId}/adhoc`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ summary: form.summary, recipients: form.recipients, llm, ...(form.gate ? { gate: form.gate, status: form.status } : {}), ...(form.expected ? { expected: form.expected } : {}), ...(form.gate && form.status === "fix_declared" && form.evidence.trim() ? { evidence: form.evidence.split(/[\s,;]+/).filter(Boolean) } : {}) }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) { setForm({ ...form, summary: "" }); router.refresh(); } else setErr(data.error ?? tr(lang, "uc.run.failed", "Failed"));
+    } catch { setErr(tr(lang, "uc.run.failed", "Failed")); } finally { setBusy(false); setPending(null); }
   }
 
   // Tamper demo: the server edits a throwaway copy and runs the verifier; the stored run is never changed.
@@ -165,23 +166,25 @@ export default function RunView({
   async function tamperDemo() {
     setBusy(true);
     setErr(null);
-    const res = await fetch(`/api/admin/un/runs/${runId}/export`, { method: "POST" });
-    setBusy(false);
-    if (res.ok) setTamper(await res.json()); else setErr(tr(lang, "uc.run.tamper_failed", "Tamper demo failed"));
+    try {
+      const res = await fetch(`/api/admin/un/runs/${runId}/export`, { method: "POST" });
+      if (res.ok) setTamper(await res.json()); else setErr(tr(lang, "uc.run.tamper_failed", "Tamper demo failed"));
+    } catch { setErr(tr(lang, "uc.run.tamper_failed", "Tamper demo failed")); } finally { setBusy(false); }
   }
 
   async function next() {
     setBusy(true);
     setErr(null);
-    const res = await fetch(`/api/admin/un/runs/${runId}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ llm }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    setBusy(false);
-    if (res.ok) router.refresh();
-    else setErr(data.error ?? tr(lang, "uc.run.failed", "Failed"));
+    try {
+      const res = await fetch(`/api/admin/un/runs/${runId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ llm }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) router.refresh();
+      else setErr(data.error ?? tr(lang, "uc.run.failed", "Failed"));
+    } catch { setErr(tr(lang, "uc.run.failed", "Failed")); } finally { setBusy(false); }
   }
 
   const lastStep = state.steps[state.steps.length - 1];

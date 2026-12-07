@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { bad, caller, forbidden, requirePermission } from "@/lib/api-auth";
 import { entityAdminMay, entityOfAction, OWNER_EXISTS, planGrant, type GrantAction } from "@/lib/un/role-admin";
 import { insertAssignment, loadAssignmentRows, loadPeople, loadUseCaseChoices, replaceProcessOwner, revokeAssignment } from "@/lib/un/roles-store";
-import { loadMembers } from "@/lib/un/entity-store";
+import { loadKnownEntities, loadMembers } from "@/lib/un/entity-store";
 import { sweepPeople } from "@/lib/un/inbox-service";
 import { countryOfEntity, knownCountryIds } from "@/lib/un/scope-context";
 import { scopePeople } from "@/lib/un/people-directory";
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   }
   // an entity scope records the entity's country too, so the role is held for that entity in that country only
   if (action.type === "grant" && action.entity && !action.country) action.country = await countryOfEntity(me.org_id, action.entity);
-  const p = planGrant(action, { rows, knownUsers: people.map((x) => x.id), knownUseCases: ucs.map((x) => x.id), knownEntities: [...new Set(ucs.map((x) => x.entity))], knownCountries: await knownCountryIds(me.org_id), by: who.id });
+  const p = planGrant(action, { rows, knownUsers: people.map((x) => x.id), knownUseCases: ucs.map((x) => x.id), knownEntities: (await loadKnownEntities(me.org_id)).known, knownCountries: await knownCountryIds(me.org_id), by: who.id });
   if (!p.ok) return p.error === OWNER_EXISTS ? NextResponse.json({ error: p.error }, { status: 409 }) : bad(p.error);
   if (p.type === "replace") {
     const error = await replaceProcessOwner(who.org_id!, p.revoke.assignment_id, p.grant.user_id, who.id);

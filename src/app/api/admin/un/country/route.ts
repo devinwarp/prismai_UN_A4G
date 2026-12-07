@@ -37,7 +37,11 @@ export async function POST(request: Request) {
       case "onboard": return onboardCompany(d, actor, b, onStage).then(async (out) => {
         if (!out.ok) return out;
         const text = (str("sample") ? d.sample(str("sample")) : null) ?? str("sop_text");
-        const stage = await attachOnboardedSop({ orgId: who.org_id!, userId: who.id, actor, extId: out.company.ext_id, title: out.company.sop.title, text });
+        const blob = (await d.store.getBlob(`sop:${out.company.id}`)) as { chunks?: { text: string }[]; vectors?: { vectors: number[][] } | null } | null;
+        const cachedVectors = blob?.chunks && blob?.vectors?.vectors && blob.chunks.length === blob.vectors.vectors.length
+          ? new Map(blob.chunks.map((c, k) => [c.text, blob.vectors!.vectors[k]]))
+          : null;
+        const stage = await attachOnboardedSop({ orgId: who.org_id!, userId: who.id, actor, extId: out.company.ext_id, title: out.company.sop.title, text, cachedVectors });
         onStage?.(stage);
         return { ...out, timings: [...out.timings, stage] };
       });

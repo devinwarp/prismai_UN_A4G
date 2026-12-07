@@ -9,6 +9,9 @@ import { adhocError, adhocStep, type AdhocInput } from "@/lib/un/scenario";
 import { loadHitlConfig, loadUnUseCases } from "@/lib/un/store";
 import { scenarioFor } from "@/lib/un/evidence-scenario";
 
+/** An LLM, embedding or Sijil call can take longer than the platform's short default: without this a slow step is cut off as an HTTP 504. */
+export const maxDuration = 120;
+
 /** POST { summary, gate?, status?, recipients, expected?, llm? } → runs one
  * operator-written step on a gate run: same agents, same policy engine, and
  * hash-chained trace records as a scenario step. Same guards as the release route. */
