@@ -132,7 +132,7 @@ export function parseRepair(reply: string): { outcome?: string; checks: Check[];
     if (hasValue && !["string", "number", "boolean"].includes(typeof r.value)) return null;
     checks.push({ path: r.path, op: r.op, ...(hasValue ? { value: r.value as string | number | boolean } : {}) });
   }
-  const outcome = typeof o.outcome === "string" && ["produce", "refuse", "escalate"].includes(o.outcome) ? o.outcome : undefined;
+  const outcome = typeof o.outcome === "string" && ["produce", "refuse", "escalate", "result_or_escalate"].includes(o.outcome) ? o.outcome : undefined;
   return { ...(outcome ? { outcome } : {}), checks, note: typeof o.note === "string" ? o.note.slice(0, 300) : "" };
 }
 

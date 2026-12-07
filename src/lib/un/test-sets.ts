@@ -94,7 +94,7 @@ export type Plan = { ok: true; kind: TestKind; payload: Record<string, unknown> 
 const bad = (error: string): Plan => ({ ok: false, error });
 /** The operators of a generated assertion (the same list as OPS in testgen.ts, kept here so this file stays free of the model client). */
 const GEN_OPS = ["eq", "ne", "contains", "gte", "lte", "true", "false", "null"];
-const GEN_OUTCOMES = ["produce", "refuse", "escalate"];
+const GEN_OUTCOMES = ["produce", "refuse", "escalate", "result_or_escalate"];
 
 /** What is wrong with the generated-case part of a blueprint, or null. Only the proposal route supplies it, from a case in the log
  * that the generator's own validator already passed; this is a second look at its shape, since the pilot will run it. */
