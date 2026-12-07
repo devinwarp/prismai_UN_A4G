@@ -22,6 +22,7 @@ import { INBOX_AR } from "./inbox-ar.ts";
 import { PEOPLE_AR } from "./people-ar.ts";
 import { LIBRARY_AR } from "./library-ar.ts";
 import { NAV_AR } from "./nav-ar.ts";
+import { PALETTE_AR } from "./palette-ar.ts";
 
 // Lightweight Arabic/English dictionary for the federal admin UI. Pure, no
 // library. Keys not found fall back to the English text passed by the caller,
@@ -374,6 +375,7 @@ export const AR: Record<string, string> = {
   ...INBOX_AR,
   ...UI_C_AR,
   ...NAV_AR,
+  ...PALETTE_AR,
 };
 
 /** Look up a key; fall back to the English text supplied at the call site. */

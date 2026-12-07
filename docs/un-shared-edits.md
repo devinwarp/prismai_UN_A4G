@@ -277,3 +277,7 @@ New files: `vercel.json` (functions run in `bom1`, beside the database in `ap-so
 ## DeepSeek on OpenRouter: reasoning off, except for judging (1 Dec)
 
 - `src/lib/llm.ts`: `deepseek/*` models on OpenRouter are sent `reasoning: {enabled: false}`, because their hidden reasoning used up the reply limit (cut-off test cases, empty translations). New `think` option keeps reasoning on. Calls with their own `baseUrl` (the Sijil node), other models and a set `LLM_BASE_URL` are unchanged.
+
+## Command palette, phase 1 (7 Dec)
+
+New files: `src/lib/un/palette.ts` (pure matcher), `src/lib/un/palette-state.ts` (the journey on screen, in memory), `src/lib/un/i18n/palette-ar.ts`, `src/app/admin/federal/_components/CommandPalette.tsx`, `src/app/api/admin/un/palette/route.ts` (GET: the use cases the caller may read). Edited shared files: `src/app/admin/AdminHeader.tsx` (renders the palette button; `PRISM_PALETTE=0` hides it), `src/app/admin/federal/use-cases/[id]/StageStrip.tsx` (one effect publishing the journey), `src/lib/un/i18n/dict.ts` (merges `PALETTE_AR`), `.env.example` (documents `PRISM_PALETTE`). It only navigates: no model call, no write, no new table.
