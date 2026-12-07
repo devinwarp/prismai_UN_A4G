@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { verdictRuleset } from "@/lib/un/entity-ruleset";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { bad, notFound, requireAdmin } from "@/lib/api-auth";
 import { evidenceEffective, latestEvidenceRun } from "@/lib/un/evidence-store";
@@ -79,7 +80,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!vr.ok) return NextResponse.json({ error: `Append-only trace rows disagree with the displayed log: ${vr.reason}` }, { status: 409 });
     let next = open.state;
     try {
-      const env = { hitl: { config: await loadHitlConfig(), entity: uc.entity, facts }, effective, now: () => new Date().toISOString(), chunks: loadChunks() };
+      const env = { hitl: { config: await loadHitlConfig(), entity: uc.entity, facts }, effective, ruleset: verdictRuleset(effective), now: () => new Date().toISOString(), chunks: loadChunks() };
       for (const input of step.inputs) next = await adhocStep(evidenceScenario(uc.ext_id, facts.client_facing), next, input, env);
     } catch (e) {
       return bad(e instanceof Error ? e.message : "Invalid evidence");
