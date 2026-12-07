@@ -21,7 +21,7 @@ import UseCaseGates from "./UseCaseGates";
 import LangShell, { T, TV } from "../../_components/Lang";
 import { effectiveGates } from "@/lib/un/gates";
 import { approversForUseCase } from "@/lib/un/approvers-store";
-import { factsOf, loadGov } from "@/lib/un/gates-store";
+import { factsOf, loadGov, rulesetOfEntity } from "@/lib/un/gates-store";
 import { sijilIntegrated, withAlignment } from "@/lib/un/alignment";
 import { loadRun, signatureOf } from "@/lib/un/runs";
 import { evidenceEffective, latestEvidenceRun } from "@/lib/un/evidence-store";
@@ -92,7 +92,7 @@ export default async function UseCasePage({ params }: { params: Promise<{ id: st
     loadRuns(profile.org_id, id),
     loadReports(profile.org_id, id),
   ]);
-  const eff = effectiveGates({ ext: uc.ext_id, facts: factsOf(uc), gov: await loadGov(profile.org_id) });
+  const eff = effectiveGates({ ext: uc.ext_id, facts: factsOf(uc), ruleset: await rulesetOfEntity(profile.org_id, uc.entity), gov: await loadGov(profile.org_id) });
   const verdictRun = uc.verdict_run_id ? await loadRun(profile.org_id, uc.verdict_run_id) : null;
   const perms = await permissionsFor(profile, user.id);
   const evidence = await evidenceEffective(profile.org_id, uc);

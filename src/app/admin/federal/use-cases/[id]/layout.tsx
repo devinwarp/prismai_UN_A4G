@@ -8,6 +8,7 @@ import { isUuid } from "@/lib/un/model";
 import { loadUseCase } from "@/lib/un/sijil-store";
 import AdminHeader from "../../../AdminHeader";
 import { nextStep } from "@/lib/un/next-step";
+import { loadEntityCountry } from "@/lib/un/entity-country-cached";
 import { loadReleaseCached } from "@/lib/un/release-cached";
 import { evalSetFor } from "@/lib/un/evalset";
 import { loadAttachedSop } from "@/lib/un/profiles-store";
@@ -28,10 +29,11 @@ export default async function UseCaseLayout({ children, params }: { children: Re
   if (!(await mayReadUseCase(profile.org_id, user.id, profile.role, id))) notFound();
   const uc = await loadUseCase(profile.org_id, id);
   if (!uc) notFound();
-  const [{ data: org }, journeys, release] = await Promise.all([
+  const [{ data: org }, journeys, release, country] = await Promise.all([
     createAdminClient().from("organizations").select("name").eq("id", profile.org_id).maybeSingle(),
     loadJourneys(profile.org_id, [uc]),
     loadReleaseCached(profile.org_id, id),
+    loadEntityCountry(profile.org_id, uc.entity),
   ]);
   const journey = journeys.get(id)!;
   const base = `/admin/federal/use-cases/${id}`;
@@ -43,7 +45,7 @@ export default async function UseCaseLayout({ children, params }: { children: Re
   return (
     <div className="conduit-bg min-h-dvh">
       <AdminHeader active="federal" orgName={org?.name} viewer={profile.role === "viewer"} />
-      <UseCaseHeader uc={{ ext_id: uc.ext_id, entity: uc.entity, title: uc.title, quadrant: uc.quadrant, client_facing: uc.client_facing, verdict: uc.verdict, stage: uc.stage }} />
+      <UseCaseHeader uc={{ ext_id: uc.ext_id, entity: uc.entity, title: uc.title, quadrant: uc.quadrant, client_facing: uc.client_facing, verdict: uc.verdict, stage: uc.stage, country: country?.name ?? null }} />
       <Suspense fallback={null}>
         <div className="mt-3"><StageStrip base={base} journey={journey} /></div>
       </Suspense>

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DIR, tr } from "@/lib/un/i18n/dict";
 import { getPaletteJourney, subscribePalette } from "@/lib/un/palette-state";
-import { goEntries, results, stageEntries, caseEntries, type Entry, type Group, type T } from "@/lib/un/palette";
+import { demoEntries, goEntries, results, stageEntries, caseEntries, type Entry, type Group, type T } from "@/lib/un/palette";
 import type { StageId } from "@/lib/un/journey";
 import { MENU } from "../../MainNav";
 import { STAGE_EN, STATE_EN, stageHref, useStoredLang } from "./JourneyBar";
@@ -61,7 +61,9 @@ export default function CommandPalette({ tools, guide = false }: { tools: boolea
     const t: T = (k, en) => tr(lang, k, en);
     const name = (id: StageId) => tr(lang, `jb.stage.${id}`, STAGE_EN[id]);
     const entries: Entry[] = [
-      ...goEntries(MENU, tools, t), // first, so the default list (nothing typed) shows the main pages; typing finds stages and use cases
+      ...goEntries(MENU, tools, t),
+      ...demoEntries(tools, t),
+      // first, so the default list (nothing typed) shows the main pages; typing finds stages and use cases
       ...(cur ? stageEntries(cur.journey, { t, href: (id) => stageHref(cur.base, id), name, state: (s) => tr(lang, `jb.state.${s}`, STATE_EN[s]) }) : []),
       ...caseEntries(ucs ?? [], t),
     ];
