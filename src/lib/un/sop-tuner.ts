@@ -97,7 +97,17 @@ export function verifyChanges(o: { retained: SopPilotResult[]; round: SopPilotRe
 
 /** What the tuner proposed, restricted to what it may change: only tasks that fail on a tuning test, only plain text of a bounded size, and the whole guidance within its limit. Everything else is
  * the retained blocks, untouched. */
-export function mergeProposal(retained: Blocks, proposal: unknown, failingTasks: string[]): { ok: true; candidate: Blocks; changed: string[]; ignored: { task: string; why: string }[] } | { ok: false; why: string } {
+/** A block that is over its limit, cut back to its last whole sentence within the limit (null if that would leave less than half of it). Only used on the retry: the cut block is still kept only if the
+ * verification after the round shows it fixes a failing test and breaks nothing. */
+export function fitBlock(text: string): string | null {
+  const t = text.trim();
+  if (t.length <= MAX_BLOCK_CHARS) return t;
+  const head = t.slice(0, MAX_BLOCK_CHARS);
+  const end = Math.max(head.lastIndexOf(". "), head.lastIndexOf(".\n"), head.lastIndexOf("\n"), head.endsWith(".") ? head.length - 1 : -1);
+  return end >= MAX_BLOCK_CHARS / 2 ? head.slice(0, end + 1).trim() : null;
+}
+
+export function mergeProposal(retained: Blocks, proposal: unknown, failingTasks: string[], opts: { cutOverlong?: boolean } = {}): { ok: true; candidate: Blocks; changed: string[]; ignored: { task: string; why: string }[] } | { ok: false; why: string } {
   const tasks = proposal && typeof proposal === "object" ? (proposal as { tasks?: unknown }).tasks : undefined;
   if (!tasks || typeof tasks !== "object") return { ok: false, why: "The tuning agent did not return guidance for any task." };
   const ignored: { task: string; why: string }[] = [];
@@ -106,9 +116,14 @@ export function mergeProposal(retained: Blocks, proposal: unknown, failingTasks:
   for (const [task, text] of Object.entries(tasks as Record<string, unknown>)) {
     if (!failingTasks.includes(task)) { ignored.push({ task, why: "that task has no failing tuning test: its guidance is kept as it was" }); continue; }
     if (typeof text !== "string" || !text.trim()) { ignored.push({ task, why: "empty" }); continue; }
-    if (text.trim().length > MAX_BLOCK_CHARS) { ignored.push({ task, why: `longer than ${MAX_BLOCK_CHARS} characters` }); continue; }
-    if (text.trim() === (retained.tasks[task] ?? "").trim()) { ignored.push({ task, why: "no change" }); continue; }
-    next.tasks[task] = text.trim(); changed.push(task);
+    let block = text.trim();
+    if (block.length > MAX_BLOCK_CHARS) {
+      const cut = opts.cutOverlong ? fitBlock(block) : null;
+      if (!cut) { ignored.push({ task, why: `longer than ${MAX_BLOCK_CHARS} characters (it was ${block.length}; write it in at most ${MAX_BLOCK_CHARS - 150})` }); continue; }
+      block = cut;
+    }
+    if (block === (retained.tasks[task] ?? "").trim()) { ignored.push({ task, why: "no change" }); continue; }
+    next.tasks[task] = block; changed.push(task);
   }
   // within the whole limit: the longest rewrites go first
   while (changed.length && assembleBlocks(next).length > MAX_GUIDANCE) {
