@@ -16,7 +16,8 @@ import { btnGhost, btnPrimary, card, field, scrollFocus } from "../../../_compon
 // shows it, and steps the run itself only when the server has gone quiet.
 
 const STALE_MS = 25_000;
-const POLL_MS = 2_000;
+// 5 s, not 2 s: every poll is a database read, and several open pages exhausted the Disk IO budget on 6 Dec. STALE_MS (25 s) still notices a stalled run in time.
+const POLL_MS = 5_000;
 
 const CHECK_WORDS: Record<string, string> = {
   response_format: "The model did not return the required structure",
