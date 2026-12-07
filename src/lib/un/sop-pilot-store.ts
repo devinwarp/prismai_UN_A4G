@@ -23,9 +23,11 @@ export async function readSopPilot(scope: PilotScope, id?: string): Promise<JobR
 
 /** The most recent runs of one job profile, newest first, so the Pilot screen can show the tuning loop and a later certify run side by side. */
 export async function listSopPilots(scope: PilotScope, limit = 3): Promise<SopPilotJob[]> {
-  const { data, error } = await createAdminClient().from("un_sop_pilot_jobs").select("job,started_at").eq("org_id", scope.orgId).eq("use_case_id", scope.useCaseId).eq("profile", scope.profile);
+  // newest first and cut in the query: a profile keeps every run it ever made, and each one carries all its test results
+  const { data, error } = await createAdminClient().from("un_sop_pilot_jobs").select("job").eq("org_id", scope.orgId).eq("use_case_id", scope.useCaseId).eq("profile", scope.profile)
+    .order("started_at", { ascending: false }).limit(limit);
   if (error) throw storeError(error);
-  return ((data ?? []) as { job: SopPilotJob; started_at: string }[]).sort((a, b) => (a.started_at < b.started_at ? 1 : -1)).slice(0, limit).map((r) => r.job);
+  return ((data ?? []) as { job: SopPilotJob }[]).map((r) => r.job);
 }
 
 export async function startSopPilot(scope: PilotScope, job: SopPilotJob) {
@@ -49,10 +51,12 @@ export async function changeSopPilot(scope: PilotScope, row: JobRow, job: SopPil
 const dayStart = (now: Date) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
 
 /** Today's (UTC) Pilot runs of a use case, as the runs saved them. A run counts on the day it started. */
-async function jobsToday(orgId: string, useCaseId: string, now: Date): Promise<SopPilotJob[]> {
-  const { data, error } = await createAdminClient().from("un_sop_pilot_jobs").select("started_at,job").eq("org_id", orgId).eq("use_case_id", useCaseId);
+/** The runs of today only, and only the two figures the day's budget needs (calls and limits): the screen polls this, and a whole job holds every test result. */
+async function jobsToday(orgId: string, useCaseId: string, now: Date): Promise<Pick<SopPilotJob, "calls" | "limits">[]> {
+  const { data, error } = await createAdminClient().from("un_sop_pilot_jobs").select("calls:job->calls,limits:job->limits")
+    .eq("org_id", orgId).eq("use_case_id", useCaseId).gte("started_at", new Date(dayStart(now)).toISOString());
   if (error) throw storeError(error);
-  return ((data ?? []) as { started_at: string; job: SopPilotJob }[]).filter((r) => Date.parse(r.started_at) >= dayStart(now)).map((r) => r.job);
+  return (data ?? []) as Pick<SopPilotJob, "calls" | "limits">[];
 }
 
 /** Model calls made today (UTC) for a use case, for the daily limit: every Pilot run, and every goal judging pass (the judge's calls were left out before). */
