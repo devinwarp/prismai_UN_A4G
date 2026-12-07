@@ -19,3 +19,11 @@ test("the recent runs of a profile are cut in the query, newest first", () => {
   const body = fn("listSopPilots");
   assert.match(body, /\.order\("started_at", \{ ascending: false \}\)\.limit\(limit\)/);
 });
+
+test("the Pilot page polls no faster than every 5 s while a run is going", () => {
+  const src = readFileSync("src/app/admin/federal/use-cases/[id]/pilot/SopPilotControls.tsx", "utf8");
+  const ms = Number(/const POLL_MS = ([\d_]+);/.exec(src)?.[1].replace(/_/g, ""));
+  const stale = Number(/const STALE_MS = ([\d_]+);/.exec(src)?.[1].replace(/_/g, ""));
+  assert.ok(ms >= 5000, `POLL_MS is ${ms}`);
+  assert.ok(stale >= 3 * ms, "a stalled run must still be noticed within a few polls");
+});
