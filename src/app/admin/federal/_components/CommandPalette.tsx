@@ -18,7 +18,7 @@ interface UseCase { id: string; ext_id: string; title: string }
 let cache: { at: number; rows: UseCase[] } | null = null;
 const FRESH_MS = 5 * 60_000;
 
-export default function CommandPalette({ tools }: { tools: boolean }) {
+export default function CommandPalette({ tools, guide = false }: { tools: boolean; guide?: boolean }) {
   const lang = useStoredLang();
   const router = useRouter();
   const dlg = useRef<HTMLDialogElement>(null);
@@ -65,12 +65,15 @@ export default function CommandPalette({ tools }: { tools: boolean }) {
       ...(cur ? stageEntries(cur.journey, { t, href: (id) => stageHref(cur.base, id), name, state: (s) => tr(lang, `jb.state.${s}`, STATE_EN[s]) }) : []),
       ...caseEntries(ucs ?? [], t),
     ];
-    return results(entries, q, t);
-  }, [lang, cur, tools, ucs, q]);
+    return results(entries, q, t, guide);
+  }, [lang, cur, tools, ucs, q, guide]);
   const hits = shown.filter((e) => e.group !== "ask").length;
   const at = Math.min(sel, shown.length - 1);
 
-  const go = (e: Entry) => { dlg.current?.close(); router.push(e.href); };
+  const go = (e: Entry) => {
+    if (e.id === "ask-guide") { const text = q.trim(); dlg.current?.close(); window.dispatchEvent(new CustomEvent("prism-guide-open", { detail: { text } })); return; }
+    dlg.current?.close(); router.push(e.href);
+  };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();

@@ -104,7 +104,8 @@ test("every retrieval for a model goes through the shared module, and it names n
   assert.deepEqual(direct, ["src/lib/un/retrieval-plan.ts", "src/lib/un/sop-kb.ts", "src/lib/un/sop-test-context.ts"], "no other code searches for a model: it goes through retrieval-plan");
   const read = (p: string) => readFileSync(p, "utf8");
   const route = read("src/app/api/admin/un/use-cases/[id]/pilot/sop/route.ts");
-  assert.match(route, /taskRetrievalRequired\(suite\.sopId, task, test\.input\.request, planner, suite\.context\.hash\)/, "the pilot retrieves every case with the plan");
+  assert.match(route, /serveSopCase\(\{\s*test, tasks, profile: scope\.profile, sopId: suite\.sopId, contextHash: suite\.context\.hash,[^}]*\bplanner\b/, "the pilot serves every case with the plan");
+  assert.match(read("src/lib/un/sop-serve.ts"), /taskRetrievalRequired\(a\.sopId, task, test\.input\.request, a\.planner, a\.contextHash\)/, "and the shared serve function retrieves with it");
   assert.doesNotMatch(route, /taskPassagesRequired/);
   assert.match(read("src/lib/un/react-sop.ts"), /retrieveForAgent\(sopId, q/);
   assert.match(read("src/lib/un/sop-test-context.ts"), /referencedChunks\(chunks/, "the lines the tests are written against follow references too");

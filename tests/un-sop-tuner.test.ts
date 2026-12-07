@@ -119,7 +119,8 @@ test("retained guidance is what the last tune run kept, else what the first tune
 
 test("the route runs the tuner as a process: blocks per task at a case, a verified round end, a split at start, guidance carried past a certify", () => {
   const route = read("src/app/api/admin/un/use-cases/[id]/pilot/sop/route.ts");
-  assert.match(route, /instructions: instructionsFor\(round\.instructions, task\.id\)/);
+  assert.match(route, /guidance: round\.instructions/);
+  assert.match(read("src/lib/un/sop-serve.ts"), /instructions: instructionsFor\(a\.guidance, task\.id\)/);
   assert.match(route, /job\.mode === "tune" && job\.split \? finishTuneRound\(grown, suite\.cases\) : finishBatch\(grown\)/);
   assert.match(route, /splitTests\(suite\.cases, suite\.context\.hash\)/);
   assert.match(route, /failingTuning\(job\.retained\.results, suite\.cases, job\.split, tuningSkip\(job, job\.retained\.results, suite\.cases\)\)/, "the tests the failure review found wrong, and a task given up on, are left out");
