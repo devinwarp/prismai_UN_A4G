@@ -88,7 +88,7 @@ export default function GuidePanel() {
                 </ul>
               </section>
             )}
-            {ans && !ans.stopped && !ans.pending && <p className="whitespace-pre-wrap">{ans.reply || tr(lang, "gd.noreply", "No written reply. See the results above.")}</p>}
+            {ans && !ans.stopped && !ans.pending && <p className="whitespace-pre-wrap">{ans.reply || tr(lang, "gd.noreply", "That is what I could read. I cannot approve, sign, deploy or run anything myself.")}</p>}
             {ans?.pending && (
               <section aria-label={tr(lang, "gd.confirm.title", "Confirm before it runs")} className="mt-2 rounded-xl border border-ink-soft p-3">
                 <p className="font-medium">{tr(lang, "gd.confirm.title", "Confirm before it runs")}: {ans.pending.tool}</p>

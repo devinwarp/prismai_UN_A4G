@@ -37,7 +37,7 @@ interface Tool { kind: Kind; keys: readonly string[]; does: string }
 export const CATALOGUE: Record<ToolName, Tool> = {
   where_am_i: { kind: "read", keys: ["use_case_id"], does: "journey stage, what blocks release, who acts next" },
   cost_today: { kind: "read", keys: ["use_case_id"], does: "model calls made today against the daily limit" },
-  pilot_status: { kind: "read", keys: ["use_case_id", "profile"], does: "state of the latest pilot run of a job profile" },
+  pilot_status: { kind: "read", keys: ["use_case_id", "profile"], does: "state of the latest pilot run of each job profile of the use case; leave profile out unless you were given an exact profile name" },
   pilot_report: { kind: "read", keys: ["use_case_id"], does: "the latest filed pilot report" },
   review_failures: { kind: "run", keys: ["use_case_id", "profile"], does: "failure review of the latest pilot (model calls)" },
   start_pilot: { kind: "run", keys: ["use_case_id", "profile"], does: "start one baseline pilot run (model calls)" },
@@ -56,7 +56,7 @@ export function validate(tool: ToolName, raw: unknown): { ok: true; args: Args }
   if (extra.length) return { ok: false, reason: `not an argument of ${tool}: ${extra.join(", ").slice(0, 60)}` };
   if (typeof a.use_case_id !== "string" || !UUID.test(a.use_case_id)) return { ok: false, reason: "use_case_id must be a use case id" };
   const out: Args = { use_case_id: a.use_case_id.toLowerCase() };
-  if (needsProfile(tool)) {
+  if (needsProfile(tool) && !(tool === "pilot_status" && a.profile === undefined)) { // pilot_status may leave the profile out: it then reports every profile of the use case
     if (typeof a.profile !== "string" || !PROFILE.test(a.profile.trim())) return { ok: false, reason: "profile must be a job profile name" };
     out.profile = a.profile.trim();
   }

@@ -66,16 +66,27 @@ export async function execRead(call: Call, who: Authorised): Promise<ExecResult>
       return { ok: true, href: `${base}/pilot`, text: `${used} of ${lim.day} model calls used today on this use case (one run may use up to ${lim.run}).` };
     }
     case "pilot_status": {
-      const row = await readSopPilot({ orgId: org, useCaseId: id, profile: call.args.profile! });
-      if (!row) return { ok: true, href: `${base}/pilot`, text: "No pilot run yet for this job profile." };
-      const job = row.job, last = job.rounds.at(-1);
-      const score = last ? roundScore(last, job.caseCount) : null;
-      const idle = job.updatedAt ? Date.now() - Date.parse(job.updatedAt) : 0;
-      return { ok: true, href: `${base}/pilot?profile=${encodeURIComponent(call.args.profile!)}`, text: [
-        `Latest run: ${job.mode}, ${job.status}${job.driver ? `, driver ${job.driver}` : ""}, last update ${job.updatedAt ?? "unknown"}.`,
-        score ? `${score.passed} of ${job.caseCount} tests passed (${Math.round(score.score * 1000) / 10}%), target ${Math.round(job.target * 100)}%.` : "No round finished yet.",
-        job.status === "running" && idle > STALLED_MS ? "It looks stalled: press Resume on the Pilot page." : "",
-      ].filter(Boolean).join("\n") };
+      // a named profile first; with none (or none found) every profile of the use case, newest runs first (a narrow read: profile and time only, then one run per profile)
+      let profiles = call.args.profile ? [call.args.profile] : [];
+      if (!profiles.length || !(await readSopPilot({ orgId: org, useCaseId: id, profile: profiles[0] }))) {
+        const { data } = await createAdminClient().from("un_sop_pilot_jobs").select("profile, started_at").eq("org_id", org).eq("use_case_id", id).order("started_at", { ascending: false }).limit(30);
+        profiles = [...new Set(((data ?? []) as { profile: string }[]).map((r) => r.profile))].slice(0, 4);
+      }
+      if (!profiles.length) return { ok: true, href: `${base}/pilot`, text: "No pilot run yet for this use case." };
+      const lines: string[] = [];
+      for (const profile of profiles) {
+        const row = await readSopPilot({ orgId: org, useCaseId: id, profile });
+        if (!row) { lines.push(`${profile}: no run yet.`); continue; }
+        const job = row.job, last = job.rounds.at(-1);
+        const score = last ? roundScore(last, job.caseCount) : null;
+        const idle = job.updatedAt ? Date.now() - Date.parse(job.updatedAt) : 0;
+        lines.push([
+          `${profile}: latest run ${job.mode}, ${job.status}${job.driver ? `, driver ${job.driver}` : ""}, last update ${job.updatedAt ?? "unknown"}.`,
+          score ? `${score.passed} of ${job.caseCount} tests passed (${Math.round(score.score * 1000) / 10}%), target ${Math.round(job.target * 100)}%.` : "No round finished yet.",
+          job.status === "running" && idle > STALLED_MS ? "It looks stalled: press Resume on the Pilot page." : "",
+        ].filter(Boolean).join(" "));
+      }
+      return { ok: true, href: `${base}/pilot`, text: lines.join("\n") };
     }
     case "pilot_report": {
       const { data: rr } = await createAdminClient().from("un_pilot_reports").select("pass, runs, content, created_at").eq("org_id", org).eq("use_case_id", id).order("created_at", { ascending: false }).limit(1);
