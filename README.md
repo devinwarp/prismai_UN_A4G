@@ -28,7 +28,7 @@ No language model sits in that decision. A model may add evidence; it cannot mov
 |---|---|---|
 | **1. ITU standards are the framework of the build** | Y.3172 node by node, the Readiness Report 2.0 dimensions with evidence, the ten gaps, our standards contributions | [Section 1](#1-itu-standards-are-the-framework) · in the app: `/admin/federal/standards` |
 | **2. Usability** | Read-only judge login with no account, public replay, command palette, journey bar, Arabic and English | [Section 2](#2-usability) · [open the app as a judge](https://prismai-un.vercel.app/api/judge-login) |
-| **3. Reproducibility** | Three commands with no accounts, 1,262 tests, deterministic hashes, knowledge base rebuilt with ITU's code | [Section 3](#3-reproducibility) |
+| **3. Reproducibility** | Three commands with no accounts, 1,274 tests, deterministic hashes, knowledge base rebuilt with ITU's code | [Section 3](#3-reproducibility) |
 
 Technical report (5 pages, Y.3172 and Readiness 2.0 mappings, scenarios, gaps): [`docs/report/prism-technical-report.pdf`](docs/report/prism-technical-report.pdf).
 
@@ -145,7 +145,7 @@ git clone https://github.com/devinwarp/prismai_UN_A4G && cd prismai_UN_A4G
 npm ci                    # about 35 s
 npm run demo              # S1 to S4, every step against its expected verdict, hash chains, tamper check. Ends with PASS.
 OFFLINE=1 npm run dev     # http://localhost:3000, signed in as a seeded admin, 20 use cases loaded
-npm test                  # 1,262 tests (1,260 pass, 2 skipped); no database
+npm test                  # 1,274 tests (1,272 pass, 2 skipped); no database
 ```
 
 Results are deterministic: the same inputs give the same hash. `npm run demo` ends each scenario with its chain head, and the first 16 characters must be:
@@ -191,7 +191,7 @@ cp .env.example .env.local     # fill in Supabase, OPENROUTER_API_KEY, ADMIN_EMA
 #   Country and knowledge base screen (optional): supabase/un-country.sql, after un-log-guards.sql
 npm ci
 npm run dev                    # http://localhost:3000 -> /admin/federal
-npm test                       # 1,262 tests (1,260 pass, 2 skipped), no database needed
+npm test                       # 1,274 tests (1,272 pass, 2 skipped), no database needed
 ```
 
 Sign in with an email in `ADMIN_EMAILS`, open **Federal**, import
