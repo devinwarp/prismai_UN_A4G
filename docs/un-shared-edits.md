@@ -315,3 +315,18 @@ New files: `src/lib/un/entity-ruleset.ts` (`rulesetForEntity(state, entity)`, pu
 - `src/app/admin/federal/page.tsx` (gates-added count), `src/app/admin/federal/use-cases/[id]/page.tsx`, `.../tuning/page.tsx`, `src/app/api/admin/un/use-cases/[id]/gates/route.ts`, `.../tuning/approve/route.ts`.
 
 - PR fix/verdict-ruleset: `evidence/route.ts`, `runs/[id]/adhoc/route.ts` and `gates-rerun.ts` pass `ruleset: verdictRuleset(effective)` to the verdict engine (UAE: nothing, as before; other countries: their rule set). Without it a Singapore verdict was judged against the UAE gates. Helper in `entity-ruleset.ts`.
+
+## One-command demo and README rewrite (8 Dec)
+
+New files: `scripts/demo.ts` (`npm run demo`: replays S1 to S4 from `buildReplays`, checks every step and chain, edits a copy of S4 with `tamperLast`), `tests/un-demo.test.ts`. Edits to existing files:
+
+- `package.json`: script `demo`.
+- `tests/un-guard.test.ts`: the C5-2 test slices the README from the new heading "1.1 ITU-T Y.3172, node for node" to "1.2" (it used to start at "Architecture, in ITU-T Y.3172 terms" and end at "Run it").
+- `README.md`: rewritten in the judges' reading order (standards, usability, reproducibility); the old sections are kept, with the Sijil and hosted-setup sections folded.
+## Standards page (8 Dec)
+
+New files: `src/lib/un/standards-map.ts`, `src/app/admin/federal/standards/page.tsx`, `src/lib/un/i18n/standards-ar.ts`, `tests/un-standards-map.test.ts`. Edits to existing files:
+
+- `src/app/admin/MainNav.tsx`: one `Standards` entry in `MENU` (shown to every signed-in user, before Demo).
+- `src/lib/un/i18n/dict.ts`: imports and spreads `STANDARDS_AR`.
+- `tests/un-demo-menu.test.ts`: the expected menu labels now include `Standards`.

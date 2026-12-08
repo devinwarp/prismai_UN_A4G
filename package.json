@@ -12,6 +12,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "demo": "node scripts/demo.ts",
     "export-replay": "node scripts/export-replay.ts",
     "a11y": "node scripts/a11y-check.mjs",
     "verify-log": "node scripts/verify_log.ts",

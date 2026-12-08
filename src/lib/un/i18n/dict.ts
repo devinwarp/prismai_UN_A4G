@@ -27,6 +27,7 @@ import { PALETTE_AR } from "./palette-ar.ts";
 import { GUIDE_AR } from "./guide-ar.ts";
 import { USE_AR } from "./use-ar.ts";
 import { DEMO_AR } from "./demo-ar.ts";
+import { STANDARDS_AR } from "./standards-ar.ts";
 
 // Lightweight Arabic/English dictionary for the federal admin UI. Pure, no
 // library. Keys not found fall back to the English text passed by the caller,
@@ -384,6 +385,7 @@ export const AR: Record<string, string> = {
   ...GUIDE_AR,
   ...USE_AR,
   ...DEMO_AR,
+  ...STANDARDS_AR,
 };
 
 /** Look up a key; fall back to the English text supplied at the call site. */

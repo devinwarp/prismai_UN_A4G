@@ -16,8 +16,8 @@ const menu = [...nav.matchAll(/\{ href: (F|`\$\{F\}([^`]*)`), k: "([^"]+)", en: 
 const labels = (tools: boolean) => menu.filter((m) => tools || !m.tools).map((m) => m.en);
 
 test("the main menu: Dashboard, Agents (Results in step 3), Sources, Rules, Setup, Inbox, then Demo at the far right", () => {
-  assert.deepEqual(labels(true), ["Dashboard", "Agents", "Policy sources", "Rules", "Setup", "Inbox", "Demo"]);
-  assert.deepEqual(labels(false), ["Dashboard", "Agents", "Inbox"]);
+  assert.deepEqual(labels(true), ["Dashboard", "Agents", "Policy sources", "Rules", "Setup", "Inbox", "Standards", "Demo"]);
+  assert.deepEqual(labels(false), ["Dashboard", "Agents", "Inbox", "Standards"]);
   assert.equal(menu.at(-1)!.en, "Demo");
 });
 
