@@ -8,7 +8,6 @@ import { appCountryDeps } from "@/lib/un/country-app";
 import { entityRegistrationReady, loadState } from "@/lib/un/country-actions";
 import type { CountryQuery } from "@/lib/un/country-context";
 import { federalCountryOf } from "@/lib/un/federal-country";
-import { withoutDemoCases } from "@/lib/un/demo-cases";
 import { judgeHome } from "@/lib/un/judge-home";
 import { allCountries, entityCountryOf, entityUseCases, inScope, visibleCountries } from "@/lib/un/country";
 import { loadChunks } from "@/lib/un/kb";
@@ -74,8 +73,9 @@ export default async function FederalPage({ searchParams }: { searchParams: Prom
   ]);
   const hiddenEntities = new Set(entities.filter((entry) => entry.hidden).map((entry) => entry.name));
   const visible = (cs ? entityUseCases(cs, useCases, active.id) : useCases).filter((u) => !hiddenEntities.has(u.entity) && (access.allCases || access.caseIds.has(u.id)));
-  // UC01 and UC02 are simulated demo cases: they live under Demo, not in the table or its counts
-  const scoped = withoutDemoCases(visible);
+  // UC01 and UC02 stay in the table and its counts: their runs are valid, and the setup strip's process-targets count (approved / use cases) reads the same list on both sides.
+  // Filtering one side only made it read e.g. 4/3 and never complete. The Demo menu still lists them and the simulated pages.
+  const scoped = visible;
   // how many of each entity's use cases have an approved set of process targets (the setup strip's fourth step)
   const approvedTargets = new Map<string, number>(access.allCases ? (await loadEntityOverview(profile.org_id).catch(() => [])).map((e) => [e.name, e.use_cases.filter((u) => u.state?.approved).length] as [string, number]) : []);
   const setupEntities = access.allCases ? [...new Set([...scoped.map((u) => u.entity), ...entities.map((e) => e.name), ...Object.keys(ENTITY_GOALS)])]
