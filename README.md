@@ -107,6 +107,8 @@ Mapped in the technical report (section 4); the evidence column points at code o
 
 "Covered" means built and demonstrable here. Sijil figures, the pilot and watchdog screens and the agent under test are simulated, and the three rule sets are simplified demo encodings, not legal advice.
 
+"Partial" means the part we built works and can be demonstrated, but the dimension is not fully met, and the missing part is named in the evidence column. Dimension 11 (AI for Inclusion) is partial because the Arabic and English interface, right-to-left layout, disclosure gate and accessibility lint are built, but nothing has been tested with real users, and the digital-divide question (people without devices or connectivity) is not tested at all. The Arabic text is a draft that no native speaker has reviewed. We list the gap rather than count it as covered.
+
 ### 1.3 Policy and standards gaps found by the mapping
 
 Ten domain-level gaps, each with the national and global source quoted and the chunk id it comes from: [`kb/gaps.json`](kb/gaps.json), browsable at `/admin/federal/gaps`. Not recommendations to any country.
