@@ -38,12 +38,14 @@ const uc = (ext_id: string, stage: string | null) => ({
   id: ext_id, ext_id, entity: "E", entity_sector: null, title: ext_id, quadrant: "Internal Agents", matrix_examples: null, departments: null,
   stage, ...{},
 }) as unknown as UnUseCaseState;
-test("the dashboard filter leaves UC01 and UC02 out of the rows and the counts, and changes nothing else", () => {
+test("the dashboard keeps UC01 and UC02 in its rows and counts, so the process-targets count reads one list on both sides", () => {
   const all = ["UC01", "UC02", "UC03", "SOP-X"].map((id) => uc(id, null));
-  assert.deepEqual(withoutDemoCases(all).map((u) => u.ext_id), ["UC03", "SOP-X"]);
-  assert.equal(computeDashboard(DEFAULT_POLICY, withoutDemoCases(all)).total, 2);
   assert.equal(computeDashboard(DEFAULT_POLICY, all).total, 4);
-  assert.match(readFileSync("src/app/admin/federal/page.tsx", "utf8"), /const scoped = withoutDemoCases\(visible\)/);
+  const page = readFileSync("src/app/admin/federal/page.tsx", "utf8");
+  assert.match(page, /const scoped = visible;/);
+  assert.doesNotMatch(page, /withoutDemoCases/);
+  // the helper stays for whoever needs the real-only list; the Demo hub still lists both cases
+  assert.deepEqual(withoutDemoCases(all).map((u) => u.ext_id), ["UC03", "SOP-X"]);
 });
 
 test("palette: Demo is one menu entry, its pages are Go-to entries for tools users only", () => {

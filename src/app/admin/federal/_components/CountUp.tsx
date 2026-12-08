@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-/** Counts 0 -> value once per tab session (key). Reduced motion, or a repeat visit, shows the value at once. */
+/** Counts 0 -> value once per tab session (key). Reduced motion, a repeat visit, or a changed value shows the value at once.
+ * The number on screen always ends at `value`: the effect re-runs when the value changes, and a cleanup never leaves it part-way (a guard that
+ * ran only once left it at 0 after React's double effect run in development, and at the old figure when the value changed under a mounted page). */
 export default function CountUp({ value, id, ms = 1100 }: { value: number; id: string; ms?: number }) {
   const [n, setN] = useState(value);
-  const ran = useRef(false);
   useEffect(() => {
-    if (ran.current) return;
-    ran.current = true;
     let seen = false;
-    try { seen = sessionStorage.getItem(`fed-count-${id}`) === "1"; sessionStorage.setItem(`fed-count-${id}`, "1"); } catch {}
-    if (seen || value === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    try { seen = sessionStorage.getItem(`fed-count-${id}`) === "1"; } catch {}
+    if (seen || value === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setN(value); return; }
+    try { sessionStorage.setItem(`fed-count-${id}`, "1"); } catch {}
     let raf = 0;
     const t0 = performance.now();
     const tick = (t: number) => {
@@ -21,7 +21,7 @@ export default function CountUp({ value, id, ms = 1100 }: { value: number; id: s
     };
     setN(0);
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); setN(value); };
   }, [value, id, ms]);
   return <>{n}</>;
 }

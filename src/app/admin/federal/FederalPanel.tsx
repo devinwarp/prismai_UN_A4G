@@ -472,7 +472,7 @@ export default function FederalPanel({
                     )}
                   </td>
                   <td className="px-2 whitespace-nowrap">{journeys[u.id] ? <JourneyLine journey={journeys[u.id]} compact /> : null}</td>
-                  <td className="px-2 text-xs" data-testid="blocked-by"><BlockedByCell lang={lang} j={journeys[u.id]} /></td>
+                  <td className="px-2 text-xs whitespace-nowrap" data-testid="blocked-by"><BlockedByCell lang={lang} j={journeys[u.id]} /></td>
                   <td className="px-2 whitespace-nowrap"><RunCostCell cost={runCosts[u.id]} ext={u.ext_id} /></td>
                   <td className="px-2 text-center">
                     <span aria-label={fill(tr(lang, "ua.row.compl", "Aligned {id}: {yn}"), { id: ltr(u.ext_id), yn: u.compliant ? tr(lang, "ua.yes", "yes") : tr(lang, "ua.no", "no") })} title={tr(lang, "ua.row.compl.h", "Assumed until the Sijil attestation is integrated")}>{u.compliant ? "✓" : "–"}</span>
@@ -507,11 +507,13 @@ function BlockedByCell({ lang, j }: { lang: Parameters<typeof tr>[0]; j: Journey
   if (b.state === "none") return <span className="text-ink-soft">–</span>;
   if (b.state === "clear") return <span><span aria-hidden className="text-lit-deep">✓ </span>{tr(lang, "bb.clear", "Nothing blocks")}</span>;
   const stage = tr(lang, `jb.stage.${b.stage}`, STAGE_EN[b.stage]);
+  const reason = b.reason ? tr(lang, `jb.r.${b.reason}`, REASON_EN[b.reason]) : "";
+  // One line, so the column keeps its width and the row stays compact: the stage and a glyph show; the sentence that says what to do is the tooltip, and is read out by screen readers.
   return (
-    <span className="block max-w-[14rem] whitespace-normal">
+    <span className="block max-w-[12.5rem] truncate" title={reason || undefined}>
       <span aria-hidden className="text-ember">✕ </span>
       {b.state === "stopped" ? fill(tr(lang, "bb.stopped", "Stopped: {s}"), { s: stage }) : fill(tr(lang, "bb.blocked", "Blocked: {s}"), { s: stage })}
-      {b.reason && <span className="block text-ink-soft">{tr(lang, `jb.r.${b.reason}`, REASON_EN[b.reason])}</span>}
+      {reason && <span className="sr-only">. {reason}</span>}
     </span>
   );
 }
