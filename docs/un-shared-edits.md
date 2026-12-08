@@ -330,3 +330,8 @@ New files: `src/lib/un/standards-map.ts`, `src/app/admin/federal/standards/page.
 - `src/app/admin/MainNav.tsx`: one `Standards` entry in `MENU` (shown to every signed-in user, before Demo).
 - `src/lib/un/i18n/dict.ts`: imports and spreads `STANDARDS_AR`.
 - `tests/un-demo-menu.test.ts`: the expected menu labels now include `Standards`.
+
+## Lint fix and Sijil wording (8 Dec)
+
+- `src/app/admin/federal/_components/CountUp.tsx`: one `eslint-disable-next-line react-hooks/set-state-in-effect` with the reason (the synchronous `setN(value)` is intended). No behaviour change; `npm run lint` is back to 0 errors.
+- `README.md`: the Sijil adapter has been run against a real node (two lines said it had not).

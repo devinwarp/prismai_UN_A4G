@@ -238,7 +238,7 @@ Five that matter most. The full list is below them.
 <details>
 <summary>Full list</summary>
 
-- Sijil is simulated unless `SIJIL_BASE_URL` is set; the live adapter is untested against a real node, and accuracy, hallucination and goal alignment stay simulated either way.
+- Sijil is simulated unless `SIJIL_BASE_URL` is set; the live adapter has been run against a real node (and is also tested with a mocked `fetch`), and accuracy, hallucination and goal alignment stay simulated either way.
 - Model-driven mode was scored on S1, S2 and S4 (20 runs each; see `docs/eval/agent-results.md`, and a second model from another vendor in `docs/eval/agent-results-model2.md`). The 20/20 path match is by construction, not evidence of model judgement: an add-only guard stops model messages from changing a gate status the rules did not already address, so it shows the guard holds. An earlier version without the guard scored 0% on S2 and 35% on S4 (`docs/eval/agent-results-before-guard.md`). The three scenarios were written by the team that built the rules; a red-team set (`docs/eval/redteam-results.md`) and a way for someone outside the team to author blind scenarios (`docs/eval/blind-scenarios-howto.md`) are added, and no blind scenarios have been run yet.
 - Citation validity (100%) means the cited chunk id exists in `kb/chunks.json`, not that the chunk supports the claim. Support was spot-checked with a second model as judge on 100 messages, with human labels still pending (`docs/eval/citation-support.md`).
 - Fairness and bias are not evaluated: the engine gates AI use cases, it does not assess people. The Arabic evaluation is 10 queries and model-dependent. See `docs/eval/README.md` for what the evaluation does and does not show.
@@ -290,7 +290,7 @@ finished task, and repeat pulls only add new tasks.
 | Actions per run | From Sijil task counters |
 | Accuracy, hallucination rate, goal alignment | **Simulated.** Sijil does not measure these; reports and UI label them so |
 
-Not yet run against a real node; the adapter is tested with a mocked `fetch`.
+It has been run against a real node; the adapter is also tested with a mocked `fetch`.
 
 ### Seal every pilot run (live node)
 

@@ -10,6 +10,8 @@ export default function CountUp({ value, id, ms = 1100 }: { value: number; id: s
   useEffect(() => {
     let seen = false;
     try { seen = sessionStorage.getItem(`fed-count-${id}`) === "1"; } catch {}
+    // The sync setState is intended: show the real figure at once (repeat visit, reduced motion, zero), never a part-way count.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (seen || value === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setN(value); return; }
     try { sessionStorage.setItem(`fed-count-${id}`, "1"); } catch {}
     let raf = 0;
