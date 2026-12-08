@@ -15,6 +15,7 @@ export const MENU: { href: string; k: string; en: string; also?: string[]; tools
   { href: `${F}/gates`, k: "nav.m.rules", en: "Rules", also: [`${F}/gaps`], tools: true },
   { href: `${F}/setup`, k: "nav.m.setup", en: "Setup", also: [`${F}/country`, `${F}/goals`, `${F}/sop`], tools: true },
   { href: `${F}/inbox`, k: "nav.m.inbox", en: "Inbox", also: [`${F}/raci`] },
+  { href: `${F}/standards`, k: "nav.m.standards", en: "Standards" },
   // The simulated pages live under Demo; each keeps its own URL, and `also` keeps the underline on them.
   { href: `${F}/demo`, k: "nav.m.demo", en: "Demo", also: [`${F}/scenarios`, `${F}/runs`, `${F}/outside`, `${F}/compare`, `${F}/tuning`], tools: true, badge: { k: "nav.m.simulated", en: "Simulated" } },
 ];
