@@ -4,6 +4,13 @@
 
 Entry for the AI for Good Lab Hackathon: United Arab Emirates (ITU).
 
+<p align="center">
+  <a href="https://youtu.be/KEjaaqC2ABE" title="Watch the demo on YouTube">
+    <img src="docs/img/video-thumbnail.png" alt="Prism demo video: is this AI agent safe to switch on? Click to watch on YouTube" width="720">
+  </a>
+  <br><sub><b>Watch the demo video</b> · <a href="https://youtu.be/KEjaaqC2ABE">youtu.be/KEjaaqC2ABE</a> · narrated walkthrough of the live app, synthetic data only</sub>
+</p>
+
 **Prism tells a government when an AI agent is safe to switch on, and proves it.** Role agents examine each use case against a knowledge base built with ITU's reference pipeline and propose, with cited sources. A deterministic policy engine, the Y.3172 **P** node, decides. A named person signs. Every step is written to a hash-chained trace that anyone can verify offline. All entities and data are fictitious.
 
 ```console
@@ -21,6 +28,17 @@ Tamper check on a copy of S4: one claim in the last record is edited after the f
 ```
 
 No language model sits in that decision. A model may add evidence; it cannot move a verdict (see [Honest limits](#honest-limits)).
+
+### How it works
+
+<p align="center"><img src="docs/img/flow.svg" alt="Six steps: procedure, risks become gates, targets, tested, evidence, approval" width="100%"></p>
+
+### Who proposes: the eight role agents
+
+<p align="center"><img src="docs/img/agents.svg" alt="The eight role agents and the gates each one owns: Security, Privacy and Compliance own the gates; the others advise" width="100%"></p>
+
+The agents propose and cite sources. They never decide: a fixed rulebook (the Y.3172 **P** node) decides, and a named person signs. Code: [`src/lib/un/roles.ts`](src/lib/un/roles.ts), [`agents.ts`](src/lib/un/agents.ts), [`policy.ts`](src/lib/un/policy.ts); design notes in [`docs/agents-orchestration.md`](docs/agents-orchestration.md).
+
 
 ## For the judges: three things, in order
 
