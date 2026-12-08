@@ -321,6 +321,7 @@ New files: `src/lib/un/entity-ruleset.ts` (`rulesetForEntity(state, entity)`, pu
 New files: `scripts/demo.ts` (`npm run demo`: replays S1 to S4 from `buildReplays`, checks every step and chain, edits a copy of S4 with `tamperLast`), `tests/un-demo.test.ts`. Edits to existing files:
 
 - `package.json`: script `demo`.
+- `tests/un-guard.test.ts`: the C5-2 test slices the README from the new heading "1.1 ITU-T Y.3172, node for node" to "1.2" (it used to start at "Architecture, in ITU-T Y.3172 terms" and end at "Run it").
 - `README.md`: rewritten in the judges' reading order (standards, usability, reproducibility); the old sections are kept, with the Sijil and hosted-setup sections folded.
 ## Standards page (8 Dec)
 

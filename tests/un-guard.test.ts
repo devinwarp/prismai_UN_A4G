@@ -89,7 +89,7 @@ test("I-6: the ITU MIT notice is present and names the pinned commit", async () 
 test("C5-2: every file the README maps to a Y.3172 node exists, and P is the policy engine", async () => {
   const { existsSync, readFileSync } = await import("node:fs");
   const md = readFileSync("README.md", "utf8");
-  const sec = md.slice(md.indexOf("## Architecture, in ITU-T Y.3172 terms"), md.indexOf("## Run it"));
+  const sec = md.slice(md.indexOf("### 1.1 ITU-T Y.3172, node for node"), md.indexOf("### 1.2 "));
   assert.ok(sec.includes("| **P (policy)** |") && sec.includes("`src/lib/un/policy.ts`"));
   assert.ok(!/policer/i.test(sec.replace("not a \"policer\"", "")));
   const paths = [...sec.matchAll(/`((?:src|data|kb)\/[^`\s,]+?)`/g)].map((m) => m[1]).filter((p) => !p.includes("{"));
