@@ -109,7 +109,7 @@ Ten domain-level gaps, each with the national and global source quoted and the c
 ### 1.4 What we offer back to the standards work
 
 - **Candidate ITU-T input** ([`docs/standards-note.md`](docs/standards-note.md), draft): a five-step deployment verdict (`GO_AUTONOMOUS`, `GO_SUPERVISED`, `ASSISTANT_ONLY`, `NO_GO`, `ESCALATE`) and a hash-chained agent trace record, with open questions for the study group.
-- **IETF Internet-Draft** `draft-thaha-scitt-agent-execution-evidence-02` by the team lead: an individual submission, not a standard.
+- **IETF Internet-Draft** `draft-thaha-scitt-agent-execution-evidence-03` by the team lead: an individual submission, not a standard.
 - **Open repository**: agents, rule sets and knowledge base under AGPL-3.0. We propose one shared repository of role agents and rule books with other teams; nothing is agreed yet.
 - Not claimed: no ITU or TDRA endorsement.
 

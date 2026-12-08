@@ -70,5 +70,5 @@ export const GAP_REGISTER = { href: `${F}/gaps`, count: 10, first: "G1", last: "
 
 export const STANDARDS_DOCS = [
   { id: "itu", title: "Candidate ITU-T input (draft)", note: "A five-step verdict scale, a trace record and a human signature record, proposed to the Study Group. A draft, not adopted.", path: "docs/standards-note.md" },
-  { id: "ietf", title: "IETF Internet-Draft: draft-thaha-scitt-agent-execution-evidence-02", note: "An individual submission. It is not a standard and has not been adopted by the working group.", href: "https://datatracker.ietf.org/doc/draft-thaha-scitt-agent-execution-evidence/" },
+  { id: "ietf", title: "IETF Internet-Draft: draft-thaha-scitt-agent-execution-evidence-03", note: "An individual submission. It is not a standard and has not been adopted by the working group.", href: "https://datatracker.ietf.org/doc/draft-thaha-scitt-agent-execution-evidence/" },
 ] as const;
