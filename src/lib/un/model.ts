@@ -225,12 +225,16 @@ export interface Dashboard {
 
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
 
-/** deployed = verdict is in the policy's counting set.
+/** How "deployed" is read. "verdict" (the default, used by the staged scenarios): the signed verdict is in the policy's counting set. "stage" (the dashboard):
+ * the use case's stage is "deployed", which is set only by a go-live. A cleared verdict means cleared to run, not running: a use case in its pilot holds one too. */
+export type DeployedBy = "verdict" | "stage";
+
+/** deployed = verdict is in the policy's counting set (by "verdict"), or the stage is "deployed" (by "stage").
  * aligned = deployed AND aligned with its goals and rules (read from the use case's alignment flag; see alignment.ts). Reported beside, never
  * merged into, deployed % so speed can't hide a safety failure. */
-export function computeDashboard(policy: Policy, ucs: UnUseCaseState[]): Dashboard {
+export function computeDashboard(policy: Policy, ucs: UnUseCaseState[], by: DeployedBy = "verdict"): Dashboard {
   const counts = new Set<string>(policy.counting_verdicts);
-  const isDeployed = (u: UnUseCaseState) => !!u.verdict && counts.has(u.verdict);
+  const isDeployed = (u: UnUseCaseState) => (by === "stage" ? u.stage === "deployed" : !!u.verdict && counts.has(u.verdict));
   const tally = (keyOf: (u: UnUseCaseState) => string): Tally[] => {
     const m = new Map<string, Tally>();
     for (const u of ucs) {

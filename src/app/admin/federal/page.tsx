@@ -97,7 +97,8 @@ export default async function FederalPage({ searchParams }: { searchParams: Prom
   const own = cs?.targets[active.id];
   const hasTarget = active.id === "UAE" || !!own;
   const shown = active.id === "UAE" ? policy : own ? { ...policy, ...own } : { ...policy, name: `${active.name}: agentic AI deployment`, jurisdiction: active.name, source_url: null, deadline: null };
-  const dashboard = computeDashboard(shown, scoped);
+  // Deployed on the dashboard means the stage is "deployed" (a go-live), not that a cleared verdict exists: a use case in its pilot holds a verdict too.
+  const dashboard = computeDashboard(shown, scoped, "stage");
   // a country with entities must have a governance admin: until one is appointed, the setup journey's country step is not done
   const governanceAppointed = !scoped.length || countriesNeedingGovernanceAdmin({ countriesWithEntities: [active.id], assignments: await loadAssignmentRows(profile.org_id) }).length === 0;
   const { journeys, attachedSopIds, automation } = await loadJourneyDetails(profile.org_id, scoped);
