@@ -4,7 +4,7 @@ import { countryHref } from "@/lib/un/country-context";
 
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { Suspense, use, useMemo, useState, type ReactNode } from "react";
 import { LangBar, T, TV, useLang } from "./_components/Lang";
 import WorkIcon from "./_components/WorkIcon";
 import type { Automation } from "@/lib/un/automation";
@@ -92,6 +92,18 @@ const usd = (n: number | null) => (n == null ? "n/a" : n < 0.01 ? "<$0.01" : `$$
 const dur = (ms: number) => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
 
 /** The total cost and working time of a use case's runs; the popover lists every run. A use case with no recorded usage shows a dash. */
+/** The cost column streams in: the table renders at once with a placeholder, and each cell fills when the (cached) cost read finishes. */
+function RunCostLater({ costs, id, ext }: { costs: Promise<Record<string, RunCost>>; id: string; ext: string }) {
+  return (
+    <Suspense fallback={<span className="text-xs text-ink-soft" aria-busy="true">…</span>}>
+      <RunCostFromPromise costs={costs} id={id} ext={ext} />
+    </Suspense>
+  );
+}
+function RunCostFromPromise({ costs, id, ext }: { costs: Promise<Record<string, RunCost>>; id: string; ext: string }) {
+  return <RunCostCell cost={use(costs)[id]} ext={ext} />;
+}
+
 function RunCostCell({ cost, ext }: { cost?: RunCost; ext: string }) {
   const lang = useLang();
   if (!cost) return <span className="text-xs text-ink-soft" title={tr(lang, "rc.none", "No usage recorded yet")}>–</span>;
@@ -126,7 +138,7 @@ function SopLinkStatus() {
 }
 
 export default function FederalPanel({
-  lead, emptyState, policy, dashboard: d, useCases, canEdit, editableRisks, asOf, gatesAdded = {}, journeys = {}, runCosts = {}, work = {}, governanceAppointed = true, policyReady = true, sops, rerun = {}, noTarget = false, countryId, hasLicenceDemo, canCompare, showFederalTools, countryReady, setupEntities, initialEntity,
+  lead, emptyState, policy, dashboard: d, useCases, canEdit, editableRisks, asOf, gatesAdded = {}, journeys = {}, runCosts, work = {}, governanceAppointed = true, policyReady = true, sops, rerun = {}, noTarget = false, countryId, hasLicenceDemo, canCompare, showFederalTools, countryReady, setupEntities, initialEntity,
 }: {
   /** The rerun icon of each use case, by id (see page.tsx). */
   rerun?: Record<string, RerunUi>;
@@ -157,7 +169,7 @@ export default function FederalPanel({
   editableRisks: string[];
   asOf: string;
   journeys?: Record<string, Journey>;
-  runCosts?: Record<string, RunCost>;
+  runCosts: Promise<Record<string, RunCost>>;
   /** Who is doing the work on each use case: people, an agent being set up, or an agent in production. */
   work?: Record<string, Automation>;
 }) {
@@ -473,7 +485,7 @@ export default function FederalPanel({
                   </td>
                   <td className="px-2 whitespace-nowrap">{journeys[u.id] ? <JourneyLine journey={journeys[u.id]} compact /> : null}</td>
                   <td className="px-2 text-xs whitespace-nowrap" data-testid="blocked-by"><BlockedByCell lang={lang} j={journeys[u.id]} /></td>
-                  <td className="px-2 whitespace-nowrap"><RunCostCell cost={runCosts[u.id]} ext={u.ext_id} /></td>
+                  <td className="px-2 whitespace-nowrap"><RunCostLater costs={runCosts} id={u.id} ext={u.ext_id} /></td>
                   <td className="px-2 text-center">
                     <span aria-label={fill(tr(lang, "ua.row.compl", "Aligned {id}: {yn}"), { id: ltr(u.ext_id), yn: u.compliant ? tr(lang, "ua.yes", "yes") : tr(lang, "ua.no", "no") })} title={tr(lang, "ua.row.compl.h", "Assumed until the Sijil attestation is integrated")}>{u.compliant ? "✓" : "–"}</span>
                   </td>

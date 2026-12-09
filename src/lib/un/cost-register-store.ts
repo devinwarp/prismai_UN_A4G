@@ -13,7 +13,20 @@ type Row = Record<string, unknown>;
 const iso = (v: unknown) => new Date(String(v)).toISOString();
 const group = <T,>(rows: T[], key: (r: T) => string) => rows.reduce((m, r) => m.set(key(r), [...(m.get(key(r)) ?? []), r]), new Map<string, T[]>());
 
+// The dashboard calls this on every render and every router.refresh(), and it reads eight tables whole. Keep the answer for a minute per server instance
+// (egress from the hosted database is metered): an action can take up to CACHE_MS to show in the cost column. Not shared between instances.
+const CACHE_MS = 60_000;
+const cache = new Map<string, { at: number; value: Record<string, RunCost> }>();
+
 export async function loadRunCosts(orgId: string): Promise<Record<string, RunCost>> {
+  const hit = cache.get(orgId);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  const value = await readRunCosts(orgId);
+  cache.set(orgId, { at: Date.now(), value });
+  return value;
+}
+
+async function readRunCosts(orgId: string): Promise<Record<string, RunCost>> {
   const db = createAdminClient();
   const all = async (table: string, cols: string): Promise<Row[]> => {
     const { data, error } = await db.from(table).select(cols).eq("org_id", orgId);
@@ -25,7 +38,7 @@ export async function loadRunCosts(orgId: string): Promise<Record<string, RunCos
     all("un_goal_review_log", "use_case_id,profile,kind,at,payload"),
     all("un_autotune_log", "use_case_id,kind,at,payload"),
     all("un_watchdog_log", "use_case_id,kind,at,payload"),
-    all("un_sop_pilot_jobs", "use_case_id,profile,started_at,job"),
+    all("un_sop_pilot_jobs", "use_case_id,profile,started_at,jid:job->>id,mode:job->>mode,meter:job->meter"),
     all("un_sop_structure_log", "use_case_id,kind,at,payload"),
     all("un_target_log", "use_case_id,kind,at,payload"),
   ]);
@@ -45,8 +58,8 @@ export async function loadRunCosts(orgId: string): Promise<Record<string, RunCos
       structuring: logged(st.get(id)),
       targets: logged(tg.get(id)),
       sopJobs: (s.get(id) ?? []).map((r) => {
-        const job = (r.job ?? {}) as { id?: string; mode?: string; meter?: unknown };
-        return { profile: String(r.profile), id: String(job.id ?? r.started_at), at: iso(r.started_at), mode: String(job.mode ?? "pilot"), meter: job.meter };
+        // the job's id, mode and meter only: the rest of the job record is large and the ledger never reads it
+        return { profile: String(r.profile), id: String(r.jid ?? r.started_at), at: iso(r.started_at), mode: String(r.mode ?? "pilot"), meter: r.meter };
       }),
     }, prs);
     if (!ledger.entries.length) continue;
