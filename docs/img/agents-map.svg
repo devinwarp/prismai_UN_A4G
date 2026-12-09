@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 770" width="1200" role="img" aria-label="The 25 AI agents of Prism mapped to the eight roles"><title>The 25 AI agents of Prism mapped to the eight roles</title>
+<rect width="1200" height="770" rx="20" fill="#0f1a14"/>
+<text x="50" y="66" font-family="Helvetica,Arial,sans-serif" font-size="34" font-weight="700" fill="#f4efe2">Eight roles, 25 AI agents working for them.</text>
+<text x="50" y="102" font-family="Helvetica,Arial,sans-serif" font-size="18" fill="#d9d2bd">Each role is an agent (8) plus its model jobs (17). Every model job has an owner; none of them decides.</text>
+<rect x="50" y="130" width="255" height="250" rx="16" fill="#14241b" stroke="#9fb8a8" stroke-width="1.5"/>
+<circle cx="84" cy="170" r="17" fill="#9fb8a8"/><text x="84" y="176" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="17" font-weight="700" fill="#0f1a14">1</text>
+<text x="112" y="176" font-family="Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f4efe2">Innovator</text>
+<circle cx="76" cy="209" r="5" fill="#9fb8a8"/><text x="92" y="214" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Agent under test</text>
+<circle cx="76" cy="236" r="5" fill="#9fb8a8"/><text x="92" y="241" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">SOP structuring</text>
+<circle cx="76" cy="263" r="5" fill="#9fb8a8"/><text x="92" y="268" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Targets drafter</text>
+<circle cx="76" cy="290" r="5" fill="#9fb8a8"/><text x="92" y="295" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Failure review</text>
+<circle cx="76" cy="317" r="5" fill="#9fb8a8"/><text x="92" y="322" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Tuning proposer</text>
+<text x="70" y="366" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#9fb8a8">5 model jobs · +1 role agent</text>
+<rect x="331" y="130" width="255" height="250" rx="16" fill="#14241b" stroke="#9fb8a8" stroke-width="1.5"/>
+<circle cx="365" cy="170" r="17" fill="#9fb8a8"/><text x="365" y="176" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="17" font-weight="700" fill="#0f1a14">2</text>
+<text x="393" y="176" font-family="Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f4efe2">Policy adviser</text>
+<circle cx="357" cy="209" r="5" fill="#9fb8a8"/><text x="373" y="214" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">ReAct reasoner</text>
+<circle cx="357" cy="236" r="5" fill="#9fb8a8"/><text x="373" y="241" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Query plan</text>
+<circle cx="357" cy="263" r="4.5" fill="none" stroke="#9fb8a8" stroke-width="1.5"/><text x="373" y="268" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#9fb8a8">Hybrid search</text>
+<text x="351" y="366" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#9fb8a8">2 model jobs · +1 role agent</text>
+<rect x="612" y="130" width="255" height="250" rx="16" fill="#14241b" stroke="#7fd1a0" stroke-width="3"/>
+<circle cx="646" cy="170" r="17" fill="#7fd1a0"/><text x="646" y="176" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="17" font-weight="700" fill="#0f1a14">3</text>
+<text x="674" y="176" font-family="Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f4efe2">Security</text>
+<circle cx="638" cy="209" r="4.5" fill="none" stroke="#9fb8a8" stroke-width="1.5"/><text x="654" y="214" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#9fb8a8">Sijil gateway</text>
+<text x="632" y="366" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#7fd1a0">no model job · +1 role agent</text>
+<rect x="893" y="130" width="255" height="250" rx="16" fill="#14241b" stroke="#e07a5f" stroke-width="3"/>
+<circle cx="927" cy="170" r="17" fill="#e07a5f"/><text x="927" y="176" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="17" font-weight="700" fill="#0f1a14">4</text>
+<text x="955" y="176" font-family="Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f4efe2">Privacy</text>
+<circle cx="919" cy="209" r="4.5" fill="none" stroke="#9fb8a8" stroke-width="1.5"/><text x="935" y="214" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#9fb8a8">Document OCR</text>
+<text x="913" y="366" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e07a5f">no model job · +1 role agent</text>
+<rect x="50" y="400" width="255" height="250" rx="16" fill="#14241b" stroke="#e8c468" stroke-width="3"/>
+<circle cx="84" cy="440" r="17" fill="#e8c468"/><text x="84" y="446" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="17" font-weight="700" fill="#0f1a14">5</text>
+<text x="112" y="446" font-family="Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f4efe2">Compliance</text>
+<circle cx="76" cy="479" r="5" fill="#e8c468"/><text x="92" y="484" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Reflector</text>
+<circle cx="76" cy="506" r="5" fill="#e8c468"/><text x="92" y="511" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Test generator</text>
+<circle cx="76" cy="533" r="5" fill="#e8c468"/><text x="92" y="538" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Test review</text>
+<circle cx="76" cy="560" r="5" fill="#e8c468"/><text x="92" y="565" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Citation judge</text>
+<text x="70" y="636" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e8c468">4 model jobs · +1 role agent</text>
+<rect x="331" y="400" width="255" height="250" rx="16" fill="#14241b" stroke="#9fb8a8" stroke-width="1.5"/>
+<circle cx="365" cy="440" r="17" fill="#9fb8a8"/><text x="365" y="446" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="17" font-weight="700" fill="#0f1a14">6</text>
+<text x="393" y="446" font-family="Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f4efe2">Frontline</text>
+<circle cx="357" cy="479" r="5" fill="#9fb8a8"/><text x="373" y="484" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Fee notice</text>
+<circle cx="357" cy="506" r="5" fill="#9fb8a8"/><text x="373" y="511" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Consult reply</text>
+<circle cx="357" cy="533" r="5" fill="#9fb8a8"/><text x="373" y="538" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Arabic translation</text>
+<circle cx="357" cy="560" r="5" fill="#9fb8a8"/><text x="373" y="565" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Step actor</text>
+<text x="351" y="636" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#9fb8a8">4 model jobs · +1 role agent</text>
+<rect x="612" y="400" width="255" height="250" rx="16" fill="#14241b" stroke="#9fb8a8" stroke-width="1.5"/>
+<circle cx="646" cy="440" r="17" fill="#9fb8a8"/><text x="646" y="446" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="17" font-weight="700" fill="#0f1a14">7</text>
+<text x="674" y="446" font-family="Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f4efe2">Finance</text>
+<circle cx="638" cy="479" r="5" fill="#9fb8a8"/><text x="654" y="484" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Goal judge</text>
+<circle cx="638" cy="506" r="4.5" fill="none" stroke="#9fb8a8" stroke-width="1.5"/><text x="654" y="511" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#9fb8a8">Cost ledger</text>
+<text x="632" y="636" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#9fb8a8">1 model job · +1 role agent</text>
+<rect x="893" y="400" width="255" height="250" rx="16" fill="#14241b" stroke="#9fb8a8" stroke-width="1.5"/>
+<circle cx="927" cy="440" r="17" fill="#9fb8a8"/><text x="927" y="446" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="17" font-weight="700" fill="#0f1a14">8</text>
+<text x="955" y="446" font-family="Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f4efe2">Coordinator</text>
+<circle cx="919" cy="479" r="5" fill="#9fb8a8"/><text x="935" y="484" font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#f4efe2">Prism Guide</text>
+<text x="913" y="636" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#9fb8a8">1 model job · +1 role agent</text>
+<rect x="50" y="670" width="1100" height="70" rx="16" fill="#2a2410" stroke="#e8c468" stroke-width="2"/>
+<text x="80" y="700" font-family="Helvetica,Arial,sans-serif" font-size="18" font-weight="700" fill="#e8c468">A model proposes. Code checks. The rulebook decides. A person signs.</text>
+<text x="80" y="724" font-family="Helvetica,Arial,sans-serif" font-size="15" fill="#f4efe2">17 model jobs + 8 role agents = 25. Outlined dots are not models: gateway, OCR, search, cost ledger. Gate owners have a bold border.</text>
+</svg>
