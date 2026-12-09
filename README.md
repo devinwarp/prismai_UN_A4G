@@ -39,6 +39,8 @@ No language model sits in that decision. A model may add evidence; it cannot mov
 
 <p align="center"><img src="docs/img/agents.svg" alt="The eight role agents and the gates each one owns: Security, Privacy and Compliance own the gates; the others advise" width="100%"></p>
 
+<p align="center"><img src="docs/img/agents-map.svg" alt="The 25 AI agents mapped against the eight roles" width="100%"></p>
+
 The agents propose and cite sources. They never decide: a fixed rulebook (the Y.3172 **P** node) decides, and a named person signs. Code: [`src/lib/un/roles.ts`](src/lib/un/roles.ts), [`agents.ts`](src/lib/un/agents.ts), [`policy.ts`](src/lib/un/policy.ts); design notes in [`docs/agents-orchestration.md`](docs/agents-orchestration.md).
 
 
