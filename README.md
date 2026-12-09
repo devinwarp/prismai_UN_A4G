@@ -11,6 +11,8 @@ Entry for the AI for Good Lab Hackathon: United Arab Emirates (ITU).
   <br><sub><b>Watch the demo video</b> · <a href="https://youtu.be/KEjaaqC2ABE">youtu.be/KEjaaqC2ABE</a> · narrated walkthrough of the live app, synthetic data only</sub>
 </p>
 
+**Pitch slides:** [PrismAI-final-pitch.pdf](docs/final/PrismAI-final-pitch.pdf) (14 slides: the 8-slide talk, then Y.3172 mapping, gap register, evaluation, roadmap, evidence and rulebook switch).
+
 **Prism tells a government when an AI agent is safe to switch on, and proves it.** Role agents examine each use case against a knowledge base built with ITU's reference pipeline and propose, with cited sources. A deterministic policy engine, the Y.3172 **P** node, decides. A named person signs. Every step is written to a hash-chained trace that anyone can verify offline. All entities and data are fictitious.
 
 ```console
